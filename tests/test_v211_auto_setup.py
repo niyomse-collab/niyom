@@ -107,6 +107,16 @@ def test_editor_offers_one_first_launch_consent_and_downloads_only_after_yes():
     )
 
 
+def test_setup_completion_ui_does_not_claim_gpu_inference_or_quality_acceptance():
+    app_source = (Path(__file__).resolve().parents[1] /
+                  "signprint_ai" / "app_v2.py").read_text(encoding="utf-8")
+
+    assert "รอยืนยัน GPU" in app_source
+    assert "ยังไม่ได้ยืนยันว่า native inference ใช้ GPU บนเครื่องนี้ได้ครบ 4 ตัว" in app_source
+    assert "ยังไม่ใช่การรับรองคุณภาพภาพหรือผล A/B เทียบ V2" in app_source
+    assert "พร้อมใช้งานแบบออฟไลน์สำหรับงานวิจัย V2.1.1" not in app_source
+
+
 def test_initial_setup_state_is_local_and_requires_consent_when_models_are_absent(
     tmp_path, monkeypatch
 ):
