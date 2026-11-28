@@ -41,9 +41,14 @@ def setup_report_assets_verified(report: object) -> bool:
         return False
     required = {"real_esrgan", "waifu2x", "real_cugan", "anime4k"}
     names = report.get("verified_engine_names")
+    if (
+        not isinstance(names, (list, tuple, set))
+        or len(names) != len(required)
+        or any(not isinstance(name, str) for name in names)
+    ):
+        return False
     return (
         report.get("status") == "installed_for_offline_qa"
-        and isinstance(names, (list, tuple, set))
         and set(names) == required
         and report.get("real_inference_verified_on_this_pc") is False
         and report.get("quality_certified") is False
