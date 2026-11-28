@@ -1716,7 +1716,10 @@ class App(tk.Tk):
             return
 
         status = state.get("status")
-        if status in {"already_installed", "declined"}:
+        if status == "already_installed":
+            self._set_status("AI 4: ไฟล์/Manifest ผ่าน • รอยืนยัน GPU เมื่อประมวลผล")
+            return
+        if status == "declined":
             return
         if status in {"invalid_existing_manifest", "invalid_decline_marker"}:
             self._set_status("AI 4 ตัว: ข้อมูลติดตั้งเดิมไม่ผ่านการตรวจ • ใช้ V2 เดิม")
