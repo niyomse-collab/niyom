@@ -136,6 +136,14 @@ def test_editor_offers_one_first_launch_consent_and_downloads_only_after_yes():
     )
 
 
+def test_existing_manifest_status_keeps_gpu_acceptance_pending():
+    app_source = (Path(__file__).resolve().parents[1] /
+                  "signprint_ai" / "app_v2.py").read_text(encoding="utf-8")
+
+    assert 'if status == "already_installed":' in app_source
+    assert "AI 4: ไฟล์/Manifest ผ่าน • รอยืนยัน GPU เมื่อประมวลผล" in app_source
+
+
 def test_setup_completion_ui_does_not_claim_gpu_inference_or_quality_acceptance():
     app_source = (Path(__file__).resolve().parents[1] /
                   "signprint_ai" / "app_v2.py").read_text(encoding="utf-8")
