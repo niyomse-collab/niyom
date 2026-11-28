@@ -1828,9 +1828,8 @@ class App(tk.Tk):
                 elif kind == "four_ai_setup_done":
                     self._v211_setup_running = False
                     report = ev[1] if len(ev) > 1 and isinstance(ev[1], dict) else {}
-                    names = set(report.get("verified_engine_names", ()))
-                    required = {"real_esrgan", "waifu2x", "real_cugan", "anime4k"}
-                    if names == required:
+                    from .v211_auto_setup import setup_report_assets_verified
+                    if setup_report_assets_verified(report):
                         self._set_status("ติดตั้ง/ตรวจ SHA256 และ Manifest AI ทั้ง 4 แล้ว • รอยืนยัน GPU")
                         messagebox.showinfo(
                             APP_NAME,
