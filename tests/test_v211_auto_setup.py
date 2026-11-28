@@ -69,6 +69,8 @@ def test_setup_report_verification_is_fail_closed_and_not_gpu_acceptance():
 
     assert setup.setup_report_assets_verified(None) is False
     assert setup.setup_report_assets_verified({}) is False
+    malformed = dict(report, verified_engine_names=[{"engine": "real_esrgan"}])
+    assert setup.setup_report_assets_verified(malformed) is False
 
 
 def test_explicit_manifest_override_is_the_path_provisioned_and_later_checked(
