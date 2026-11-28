@@ -44,6 +44,33 @@ def test_one_time_provision_checks_four_without_shipping_models(tmp_path, monkey
     assert setup.default_manifest().exists()
 
 
+def test_setup_report_verification_is_fail_closed_and_not_gpu_acceptance():
+    required = ["real_esrgan", "waifu2x", "real_cugan", "anime4k"]
+    report = {
+        "status": "installed_for_offline_qa",
+        "verified_engine_names": required,
+        "real_inference_verified_on_this_pc": False,
+        "quality_certified": False,
+        "no_v2_stable_change": True,
+    }
+
+    assert setup.setup_report_assets_verified(report) is True
+
+    for field, value in (
+        ("status", "success"),
+        ("verified_engine_names", required[:-1]),
+        ("real_inference_verified_on_this_pc", True),
+        ("quality_certified", True),
+        ("no_v2_stable_change", False),
+    ):
+        invalid = dict(report)
+        invalid[field] = value
+        assert setup.setup_report_assets_verified(invalid) is False
+
+    assert setup.setup_report_assets_verified(None) is False
+    assert setup.setup_report_assets_verified({}) is False
+
+
 def test_explicit_manifest_override_is_the_path_provisioned_and_later_checked(
     tmp_path, monkeypatch
 ):
