@@ -41,6 +41,10 @@ def test_one_time_provision_checks_four_without_shipping_models(tmp_path, monkey
     assert set(report["verified_engine_names"]) == set(packages)
     assert report["real_inference_verified_on_this_pc"] is False
     assert report["quality_certified"] is False
+    assert report["no_v2_stable_change"] is True
+    # Exercise the exact payload consumed by app_v2 after consented setup;
+    # do not test the UI validator only with a hand-built dictionary.
+    assert setup.setup_report_assets_verified(report) is True
     assert setup.default_manifest().exists()
 
 
