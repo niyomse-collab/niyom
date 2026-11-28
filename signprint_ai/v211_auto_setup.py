@@ -35,6 +35,22 @@ def selected_manifest() -> Path:
     return Path(os.path.abspath(os.fspath(path)))
 
 
+def setup_report_assets_verified(report: object) -> bool:
+    """Accept only a complete provisioning report, never infer GPU/quality success."""
+    if not isinstance(report, dict):
+        return False
+    required = {"real_esrgan", "waifu2x", "real_cugan", "anime4k"}
+    names = report.get("verified_engine_names")
+    return (
+        report.get("status") == "installed_for_offline_qa"
+        and isinstance(names, (list, tuple, set))
+        and set(names) == required
+        and report.get("real_inference_verified_on_this_pc") is False
+        and report.get("quality_certified") is False
+        and report.get("no_v2_stable_change") is True
+    )
+
+
 def initial_setup_state() -> dict:
     """Inspect local state only; never download or create files."""
     from .v211_setup_cli import (
