@@ -338,6 +338,22 @@ def _restore_candidate_rgba_from_v2(candidate_path: Path, v2_reference: Path) ->
 def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, real_engines: bool = True, v2_reference: Path | None = None, protected_regions: tuple = (), protected_effect_regions: tuple = (), preserve_all_v2_faces: bool = False, preserve_all_v2_effects: bool = False, cancel: Callable[[], bool] | None = None, progress_callback: Callable[[int, str], None] | None = None, pre_launch_check: Callable[[str], dict] | None = None) -> dict:
     source = Path(source)
     output_dir = Path(output_dir)
+    # These preview/report paths are owned by this runner. Callers may reuse an
+    # output directory; remove stale sidecars before validation or native launch
+    # so a failed GPU gate cannot leave a prior run looking like current output.
+    if output_dir.is_dir():
+        for name in (
+            "three_engine_priority_preview.png",
+            "four_engine_fused_preview.png",
+            "four_engine_report.json",
+        ):
+            stale = output_dir / name
+            if stale.is_file() or stale.is_symlink():
+                stale.unlink()
+            elif stale.exists():
+                raise RuntimeError(
+                    "reserved four-engine output path is not a file: " + name
+                )
     if (not isinstance(size, (tuple, list)) or len(size) != 2
             or any(not isinstance(value, int) or value < 1 for value in size)):
         raise ValueError("four-engine target dimensions must be positive integers")
