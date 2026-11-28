@@ -1831,11 +1831,12 @@ class App(tk.Tk):
                     names = set(report.get("verified_engine_names", ()))
                     required = {"real_esrgan", "waifu2x", "real_cugan", "anime4k"}
                     if names == required:
-                        self._set_status("ติดตั้งและตรวจสอบ AI ทั้ง 4 ตัวแล้ว • พร้อมใช้งานออฟไลน์")
+                        self._set_status("ติดตั้ง/ตรวจ SHA256 และ Manifest AI ทั้ง 4 แล้ว • รอยืนยัน GPU")
                         messagebox.showinfo(
                             APP_NAME,
-                            "ติดตั้งและตรวจสอบ AI ทั้ง 4 ตัวเรียบร้อยแล้ว\n"
-                            "พร้อมใช้งานแบบออฟไลน์สำหรับงานวิจัย V2.1.1\n\n"
+                            "ดาวน์โหลดและตรวจสอบ archive, executable, model files และ Manifest ของ AI ทั้ง 4 ตัวเรียบร้อยแล้ว\n\n"
+                            "ผลนี้ยืนยันเฉพาะการติดตั้งและไฟล์เท่านั้น ยังไม่ได้ยืนยันว่า native inference ใช้ GPU บนเครื่องนี้ได้ครบ 4 ตัว\n"
+                            "ยังไม่ใช่การรับรองคุณภาพภาพหรือผล A/B เทียบ V2\n\n"
                             "ไฟล์งาน V2 เดิมยังคงเป็น Master",
                             parent=self,
                         )
