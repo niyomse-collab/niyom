@@ -693,6 +693,18 @@ def test_real_engine_runner_withholds_primary_preview_without_primary_gpu_proof(
     Image.new("RGB", (8, 8), (20, 80, 120)).save(source)
     Image.new("RGB", (16, 16), (20, 80, 120)).save(reference)
     reference_before = reference.read_bytes()
+    output_dir.mkdir()
+    # Reused QA directories must not expose a previous run after this run is
+    # blocked by missing per-engine GPU evidence.
+    Image.new("RGB", (16, 16), (255, 0, 0)).save(
+        output_dir / "three_engine_priority_preview.png"
+    )
+    Image.new("RGB", (16, 16), (0, 255, 0)).save(
+        output_dir / "four_engine_fused_preview.png"
+    )
+    (output_dir / "four_engine_report.json").write_text(
+        "stale report", encoding="utf-8"
+    )
 
     commands = {
         name: EngineCommand(("fake-" + name, "-i", "{input}", "-o", "{output}"))
