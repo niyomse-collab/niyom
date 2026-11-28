@@ -477,14 +477,30 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
     runtime_device_use_verified = all(
         per_engine_runtime_device_use_verified[name] is True for name in ENGINES
     )
-    # The desktop bridge may publish a four-engine QA sidecar only after every
-    # native child PID has been observed on the selected GTX 1660 Ti adapter.
-    # Explicit research-command runs remain available for synthetic/local tests.
+    per_primary_runtime_device_use_verified = {
+        name: per_engine_runtime_device_use_verified.get(name) is True
+        for name in PRIMARY_ENGINES
+    }
+    primary_runtime_device_use_verified = all(
+        per_primary_runtime_device_use_verified.values()
+    )
+    candidate_names = {item.engine for item in result["candidates"]}
+    # Four-engine fusion requires live adapter proof for all four processes.
+    # The optional three-engine priority preview has a narrower contract:
+    # all three primary engines must be verified; Anime4K may be unavailable.
+    # Never expose a successful-looking primary preview when even one of its
+    # contributing processes cannot be tied to the selected GTX 1660 Ti.
     runtime_gate_blocked = bool(
         real_engines
         and v2_reference is not None
         and result["ready_for_fusion_research"]
         and not runtime_device_use_verified
+    )
+    priority_runtime_gate_blocked = bool(
+        real_engines
+        and v2_reference is not None
+        and set(PRIMARY_ENGINES).issubset(candidate_names)
+        and not primary_runtime_device_use_verified
     )
     report = {
         "research_only": True,
@@ -492,6 +508,9 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
         "real_engine_inference_proven": False,  # Runtime adapter evidence is not visual-quality certification.
         "runtime_device_use_verified": runtime_device_use_verified,
         "per_engine_runtime_device_use_verified": per_engine_runtime_device_use_verified,
+        "primary_runtime_device_use_verified": primary_runtime_device_use_verified,
+        "per_primary_runtime_device_use_verified": per_primary_runtime_device_use_verified,
+        "priority_preview_runtime_gate_blocked": priority_runtime_gate_blocked,
         "execution_evidence_scope": (
             "native process lifecycle and output validation; physical adapter use is "
             "evidenced by live NVML PID-to-adapter visibility plus either non-zero NVML "
@@ -535,7 +554,7 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
                 "status": "skipped_large_tiled_job",
                 "reason": "full-image priority preview is not disk-backed",
             }
-        elif runtime_gate_blocked:
+        elif priority_runtime_gate_blocked:
             report["priority_preview_status"] = "gpu_runtime_unverified"
         elif set(PRIMARY_ENGINES).issubset(available):
             try:
