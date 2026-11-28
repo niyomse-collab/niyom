@@ -684,6 +684,178 @@ def test_real_engine_runner_withholds_fusion_without_runtime_gpu_proof(
     assert not (output_dir / "four_engine_fused_preview.png").exists()
 
 
+def test_real_engine_runner_withholds_primary_preview_without_primary_gpu_proof(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.png"
+    reference = tmp_path / "accepted-v2.png"
+    output_dir = tmp_path / "out"
+    Image.new("RGB", (8, 8), (20, 80, 120)).save(source)
+    Image.new("RGB", (16, 16), (20, 80, 120)).save(reference)
+    reference_before = reference.read_bytes()
+
+    commands = {
+        name: EngineCommand(("fake-" + name, "-i", "{input}", "-o", "{output}"))
+        for name in ENGINES
+    }
+    monkeypatch.setattr(runner, "load_real_engine_manifest", lambda _path: commands)
+
+    class FakeProbe:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    probe = FakeProbe()
+    monkeypatch.setattr(runner, "NvmlProcessProbe", lambda **_kwargs: probe)
+
+    def resize_processor(input_path, output_path):
+        with Image.open(input_path) as image:
+            image.resize(
+                (image.width * 2, image.height * 2),
+                resample=Image.Resampling.NEAREST,
+            ).save(output_path, format="PNG")
+
+    def fail_anime4k(_input_path, _output_path):
+        raise RuntimeError("synthetic Anime4K failure")
+
+    monkeypatch.setattr(
+        runner,
+        "make_processors",
+        lambda _commands, **_kwargs: {
+            name: fail_anime4k if name == "anime4k" else resize_processor
+            for name in ENGINES
+        },
+    )
+    monkeypatch.setattr(
+        runner,
+        "select_three_engine_preview",
+        lambda *args, **kwargs: pytest.fail(
+            "three-engine preview must not be published without GPU proof for all primary engines"
+        ),
+    )
+    monkeypatch.setattr(
+        runner,
+        "fuse_four_engine_details",
+        lambda *args, **kwargs: pytest.fail(
+            "four-engine fusion must not run without all four GPU proofs"
+        ),
+    )
+
+    result = runner.run(
+        source,
+        output_dir,
+        tmp_path / "verified-manifest.json",
+        (16, 16),
+        real_engines=True,
+        v2_reference=reference,
+    )
+
+    assert result["completed_engine_count"] == 3
+    assert result["runtime_device_use_verified"] is False
+    assert result["primary_runtime_device_use_verified"] is False
+    assert result["per_primary_runtime_device_use_verified"] == {
+        name: False for name in runner.PRIMARY_ENGINES
+    }
+    assert result["priority_preview_runtime_gate_blocked"] is True
+    assert result["priority_preview_status"] == "gpu_runtime_unverified"
+    assert not (output_dir / "three_engine_priority_preview.png").exists()
+    assert not (output_dir / "four_engine_fused_preview.png").exists()
+    assert reference.read_bytes() == reference_before
+    assert probe.closed is True
+
+
+def test_primary_preview_allows_anime4k_failure_only_when_all_three_primary_gpus_are_verified(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.png"
+    reference = tmp_path / "accepted-v2.png"
+    output_dir = tmp_path / "out"
+    Image.new("RGB", (8, 8), (20, 80, 120)).save(source)
+    Image.new("RGB", (16, 16), (20, 80, 120)).save(reference)
+    reference_before = reference.read_bytes()
+
+    commands = {
+        name: EngineCommand(("fake-" + name, "-i", "{input}", "-o", "{output}"))
+        for name in ENGINES
+    }
+    monkeypatch.setattr(runner, "load_real_engine_manifest", lambda _path: commands)
+
+    class FakeProbe:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    probe = FakeProbe()
+    monkeypatch.setattr(runner, "NvmlProcessProbe", lambda **_kwargs: probe)
+
+    def resize_processor(input_path, output_path):
+        with Image.open(input_path) as image:
+            image.resize(
+                (image.width * 2, image.height * 2),
+                resample=Image.Resampling.NEAREST,
+            ).save(output_path, format="PNG")
+
+    def fail_anime4k(_input_path, _output_path):
+        raise RuntimeError("synthetic Anime4K failure")
+
+    def processor_factory(_commands, execution_records=None, **_kwargs):
+        processors = {}
+        for name in ENGINES:
+            if name == "anime4k":
+                processors[name] = fail_anime4k
+                continue
+
+            def verified_primary(input_path, output_path, engine=name):
+                resize_processor(input_path, output_path)
+                execution_records[engine] = {"runtime_device_use_verified": True}
+
+            processors[name] = verified_primary
+        return processors
+
+    monkeypatch.setattr(runner, "make_processors", processor_factory)
+
+    def make_priority_preview(_source, _reference, _available, output_path):
+        Image.new("RGB", (16, 16), (90, 80, 70)).save(output_path, format="PNG")
+        return {
+            "status": "three_engine_priority_preview_ready",
+            "selected": "real_esrgan",
+            "output": str(output_path),
+        }
+
+    monkeypatch.setattr(runner, "select_three_engine_preview", make_priority_preview)
+    monkeypatch.setattr(
+        runner,
+        "fuse_four_engine_details",
+        lambda *args, **kwargs: pytest.fail(
+            "four-engine fusion must remain blocked when Anime4K did not complete"
+        ),
+    )
+
+    result = runner.run(
+        source,
+        output_dir,
+        tmp_path / "verified-manifest.json",
+        (16, 16),
+        real_engines=True,
+        v2_reference=reference,
+    )
+
+    assert result["completed_engine_count"] == 3
+    assert result["runtime_device_use_verified"] is False
+    assert result["primary_runtime_device_use_verified"] is True
+    assert result["per_primary_runtime_device_use_verified"] == {
+        name: True for name in runner.PRIMARY_ENGINES
+    }
+    assert result["priority_preview_runtime_gate_blocked"] is False
+    assert result["three_engine_priority_preview"]["selected"] == "real_esrgan"
+    assert (output_dir / "three_engine_priority_preview.png").is_file()
+    assert not (output_dir / "four_engine_fused_preview.png").exists()
+    assert reference.read_bytes() == reference_before
+    assert probe.closed is True
+
+
 def test_safe_error_summary_requires_explicit_vulkan_initialization_failure():
     from tools.v211_four_engine_run import _safe_error_summary
 
