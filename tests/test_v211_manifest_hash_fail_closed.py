@@ -13,6 +13,7 @@ from tools.v211_real_engine_manifest import (
     MODEL_DIRECTORIES,
     MODEL_NAMES,
     load_real_engine_manifest,
+    safe_manifest_path,
 )
 
 
@@ -239,3 +240,26 @@ def test_manifest_rejects_reparse_point_in_model_directory(tmp_path, monkeypatch
 
     with pytest.raises(ValueError, match="symlink or reparse point"):
         _load(tmp_path, data)
+
+
+
+def test_manifest_file_reparse_point_is_rejected(tmp_path, monkeypatch):
+    data, _, _ = _fixture(tmp_path)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    _mark_path_component_as_windows_reparse_point(monkeypatch, manifest)
+
+    with pytest.raises(ValueError, match="manifest path.*symlink or reparse point"):
+        safe_manifest_path(manifest)
+
+
+def test_manifest_parent_reparse_point_is_rejected(tmp_path, monkeypatch):
+    data, _, _ = _fixture(tmp_path)
+    parent = tmp_path / "manifest-parent"
+    parent.mkdir()
+    manifest = parent / "manifest.json"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    _mark_path_component_as_windows_reparse_point(monkeypatch, parent)
+
+    with pytest.raises(ValueError, match="manifest path.*symlink or reparse point"):
+        safe_manifest_path(manifest)
