@@ -1057,7 +1057,7 @@ def test_runner_rejects_symlink_output_directory_before_cleanup(tmp_path, monkey
 
     monkeypatch.setattr(Path, "is_symlink", report_output_dir_as_symlink)
 
-    with pytest.raises(RuntimeError, match="output directory may not be a symlink or junction"):
+    with pytest.raises(RuntimeError, match="four-engine output path may not contain a symlink or junction"):
         runner.run(
             source,
             output_dir,
@@ -1081,7 +1081,7 @@ def test_runner_rejects_junction_output_directory_before_cleanup(tmp_path, monke
         raising=False,
     )
 
-    with pytest.raises(RuntimeError, match="output directory may not be a symlink or junction"):
+    with pytest.raises(RuntimeError, match="four-engine output path may not contain a symlink or junction"):
         runner.run(
             tmp_path / "source.png",
             output_dir,
