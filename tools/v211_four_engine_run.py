@@ -341,8 +341,11 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
     # Never follow a caller-supplied directory symlink: the cleanup below owns
     # only sidecars inside a real, dedicated QA directory. Following a symlink
     # could otherwise unlink similarly named files from an unrelated folder.
-    if output_dir.is_symlink():
-        raise RuntimeError("four-engine output directory may not be a symlink")
+    is_junction = getattr(output_dir, "is_junction", None)
+    if output_dir.is_symlink() or (callable(is_junction) and is_junction()):
+        raise RuntimeError(
+            "four-engine output directory may not be a symlink or junction"
+        )
     if output_dir.exists() and not output_dir.is_dir():
         raise RuntimeError("four-engine output path is not a directory")
     # These preview/report paths are owned by this runner. Callers may reuse an
