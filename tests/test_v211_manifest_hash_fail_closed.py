@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -201,4 +202,40 @@ def test_model_asset_outside_engine_root_is_rejected(tmp_path):
         "sha256": _sha(external),
     }
     with pytest.raises(ValueError, match="outside its isolated engine directory"):
+        _load(tmp_path, data)
+
+
+
+def _mark_path_component_as_windows_reparse_point(monkeypatch, component: Path):
+    """Simulate FILE_ATTRIBUTE_REPARSE_POINT so the contract runs on every OS."""
+    original_lstat = Path.lstat
+    component = Path(component)
+
+    def lstat_with_reparse_metadata(path):
+        info = original_lstat(path)
+        if path == component:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", lstat_with_reparse_metadata)
+
+
+def test_manifest_rejects_reparse_point_in_engine_directory(tmp_path, monkeypatch):
+    data, _, _ = _fixture(tmp_path)
+    executable = Path(data["real_esrgan"]["executable"])
+    _mark_path_component_as_windows_reparse_point(monkeypatch, executable.parent)
+
+    with pytest.raises(ValueError, match="symlink or reparse point"):
+        _load(tmp_path, data)
+
+
+def test_manifest_rejects_reparse_point_in_model_directory(tmp_path, monkeypatch):
+    data, _, _ = _fixture(tmp_path)
+    model_directory = Path(data["real_esrgan"]["args"][5])
+    _mark_path_component_as_windows_reparse_point(monkeypatch, model_directory)
+
+    with pytest.raises(ValueError, match="symlink or reparse point"):
         _load(tmp_path, data)

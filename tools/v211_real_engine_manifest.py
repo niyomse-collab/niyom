@@ -48,14 +48,38 @@ def _verify_hash(path: Path, expected: str, engine: str) -> None:
         raise ValueError(engine + ": SHA256 mismatch for " + str(path))
 
 
+def _reject_reparse_components(path: Path, engine: str, label: str) -> Path:
+    """Reject symlinks and Windows reparse points in every existing path component."""
+    candidate = Path(path)
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    candidate = Path(os.path.abspath(os.fspath(candidate)))
+    for entry in (candidate, *candidate.parents):
+        if entry == Path(candidate.anchor):
+            continue
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise ValueError(
+                engine + ": " + label + " cannot be safely inspected"
+            ) from exc
+        is_reparse = bool(getattr(info, "st_file_attributes", 0) & 0x400)
+        if stat.S_ISLNK(info.st_mode) or is_reparse:
+            raise ValueError(
+                engine + ": " + label + " must not traverse a symlink or reparse point"
+            )
+    return candidate
+
+
 def _inside(path: Path, root: Path, engine: str, label: str) -> Path:
-    """Resolve a regular path and reject symlinks or paths outside one engine root."""
-    path = Path(path)
-    if path.is_symlink():
-        raise ValueError(engine + ": " + label + " must not be a symlink")
+    """Resolve a regular path and reject links or paths outside one engine root."""
+    path = _reject_reparse_components(path, engine, label)
+    root = _reject_reparse_components(root, engine, label + " root")
     try:
         resolved = path.resolve(strict=True)
-        resolved_root = Path(root).resolve(strict=True)
+        resolved_root = root.resolve(strict=True)
         resolved.relative_to(resolved_root)
     except (OSError, ValueError) as exc:
         raise ValueError(engine + ": " + label + " is outside its isolated engine directory") from exc
@@ -205,7 +229,10 @@ def load_real_engine_manifest(path: Path) -> dict[str, EngineCommand]:
             raise ValueError(engine + ": expected engine configuration")
 
         executable = Path(item.get("executable", ""))
-        if not executable.is_absolute() or executable.is_symlink() or not executable.is_file():
+        if not executable.is_absolute():
+            raise FileNotFoundError(engine + ": executable not installed")
+        executable = _reject_reparse_components(executable, engine, "executable")
+        if not executable.is_file():
             raise FileNotFoundError(engine + ": executable not installed")
         if executable.name.casefold() != EXECUTABLES[engine].casefold():
             raise ValueError(engine + ": unexpected official executable name")
