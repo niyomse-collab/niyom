@@ -1057,7 +1057,7 @@ def test_runner_rejects_symlink_output_directory_before_cleanup(tmp_path, monkey
 
     monkeypatch.setattr(Path, "is_symlink", report_output_dir_as_symlink)
 
-    with pytest.raises(RuntimeError, match="output directory may not be a symlink"):
+    with pytest.raises(RuntimeError, match="output directory may not be a symlink or junction"):
         runner.run(
             source,
             output_dir,
@@ -1067,3 +1067,27 @@ def test_runner_rejects_symlink_output_directory_before_cleanup(tmp_path, monkey
         )
 
     assert marker.read_bytes() == b"unrelated target data"
+
+def test_runner_rejects_junction_output_directory_before_cleanup(tmp_path, monkeypatch):
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    marker = output_dir / "four_engine_fused_preview.png"
+    marker.write_bytes(b"unrelated junction target data")
+
+    monkeypatch.setattr(
+        Path,
+        "is_junction",
+        lambda path: path == output_dir,
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="output directory may not be a symlink or junction"):
+        runner.run(
+            tmp_path / "source.png",
+            output_dir,
+            tmp_path / "unused-config.json",
+            (16, 16),
+            real_engines=False,
+        )
+
+    assert marker.read_bytes() == b"unrelated junction target data"
