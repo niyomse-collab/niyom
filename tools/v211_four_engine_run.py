@@ -338,6 +338,13 @@ def _restore_candidate_rgba_from_v2(candidate_path: Path, v2_reference: Path) ->
 def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, real_engines: bool = True, v2_reference: Path | None = None, protected_regions: tuple = (), protected_effect_regions: tuple = (), preserve_all_v2_faces: bool = False, preserve_all_v2_effects: bool = False, cancel: Callable[[], bool] | None = None, progress_callback: Callable[[int, str], None] | None = None, pre_launch_check: Callable[[str], dict] | None = None) -> dict:
     source = Path(source)
     output_dir = Path(output_dir)
+    # Never follow a caller-supplied directory symlink: the cleanup below owns
+    # only sidecars inside a real, dedicated QA directory. Following a symlink
+    # could otherwise unlink similarly named files from an unrelated folder.
+    if output_dir.is_symlink():
+        raise RuntimeError("four-engine output directory may not be a symlink")
+    if output_dir.exists() and not output_dir.is_dir():
+        raise RuntimeError("four-engine output path is not a directory")
     # These preview/report paths are owned by this runner. Callers may reuse an
     # output directory; remove stale sidecars before validation or native launch
     # so a failed GPU gate cannot leave a prior run looking like current output.
