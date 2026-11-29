@@ -199,6 +199,40 @@ def _write_manifest_exclusive(path: Path, manifest: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _safe_install_directory(path: Path) -> Path:
+    """Normalize an install path without following symlinks or reparse points.
+
+    The caller may pass a path outside the packaged LocalAppData flow, so the
+    transaction boundary must protect its destination independently. Check
+    every existing component before mkdir/rename, and reject a non-directory
+    leaf rather than resolving through it.
+    """
+    import os
+    import stat
+
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = Path.cwd() / candidate
+    candidate = Path(os.path.abspath(os.fspath(candidate)))
+    for entry in (candidate, *candidate.parents):
+        if entry == Path(candidate.anchor):
+            continue
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise ValueError("install directory cannot be safely inspected") from exc
+        is_reparse = bool(getattr(info, "st_file_attributes", 0) & 0x400)
+        if stat.S_ISLNK(info.st_mode) or is_reparse:
+            raise ValueError(
+                "install directory must not traverse a symlink or reparse point"
+            )
+        if entry == candidate and not stat.S_ISDIR(info.st_mode):
+            raise ValueError("install directory must be a directory")
+    return candidate
+
+
 def provision_from_archives(archives: Path, install_dir: Path, manifest_path: Path) -> dict:
     """Verify and stage all four packages, then publish them as one transaction.
 
@@ -207,8 +241,8 @@ def provision_from_archives(archives: Path, install_dir: Path, manifest_path: Pa
     """
     import os
 
+    install_dir = _safe_install_directory(install_dir)
     archives = Path(archives).resolve()
-    install_dir = Path(install_dir).resolve()
     from tools.v211_real_engine_manifest import load_real_engine_manifest, safe_manifest_path
     try:
         manifest_path = safe_manifest_path(manifest_path)
@@ -236,6 +270,9 @@ def provision_from_archives(archives: Path, install_dir: Path, manifest_path: Pa
 
     try:
         install_dir.mkdir(parents=True, exist_ok=True)
+        # Recheck after creating missing parents; never continue through a
+        # directory that became a link/reparse point during preflight.
+        install_dir = _safe_install_directory(install_dir)
         if any((install_dir / engine).exists() for engine in PACKAGES):
             raise FileExistsError("existing installation detected; use a new empty QA directory")
         if os.path.lexists(manifest_path):
