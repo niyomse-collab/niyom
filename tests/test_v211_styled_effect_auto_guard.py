@@ -7,6 +7,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+from tools import v211_four_engine_fusion as fusion_module
+
 from tools.v211_four_engine_fusion import (
     _styled_effect_guard_mask,
     fuse_four_engine_details,
@@ -317,5 +319,39 @@ def test_layered_latin_thai_like_and_cjk_like_effects_stay_v2_owned(tmp_path):
     assert report["styled_effect_guard_pixels"] > 0
     assert report["automatic_styled_effect_guard"]["human_review_required"] is True
     assert report["automatic_styled_effect_guard"]["semantic_text_or_effect_classification"] is False
+    assert report["quality_certified"] is False
+    assert baseline.read_bytes() == original_v2
+
+
+
+def test_layered_effect_guard_is_tile_invariant_at_boundaries(tmp_path, monkeypatch):
+    """Halo-backed fusion must keep layered effects V2-exact across tile seams."""
+    source, baseline, base, candidates = _layered_glyph_fixture(tmp_path)
+    original_v2 = baseline.read_bytes()
+
+    # Force several seams through the Latin-like, Thai-like and CJK-like
+    # synthetic glyphs. The production 20 px halo must keep the local
+    # high-pass/dilation decision identical to a full-image guard.
+    monkeypatch.setattr(fusion_module, "TILE", 64)
+    output = tmp_path / "layered-glyph-tiled-fused.png"
+    report = fuse_four_engine_details(source, baseline, candidates, output)
+
+    with Image.open(output) as result:
+        actual = np.asarray(result).copy()
+
+    image = Image.fromarray(base, "RGB")
+    narrow = _highpass(image, 1.0)
+    wide = _highpass(image, 4.0)
+    full_guard = _styled_effect_guard_mask(
+        base.astype(np.float32), narrow, wide
+    )
+
+    assert full_guard.any()
+    np.testing.assert_array_equal(actual[full_guard], base[full_guard])
+    # Tile seams cross the artwork, but an unrelated plain contour remains
+    # eligible for bounded assistance rather than freezing the whole image.
+    assert np.any(actual[:, 4:9] != base[:, 4:9])
+    assert report["styled_effect_guard_pixels"] > 0
+    assert report["automatic_styled_effect_guard"]["human_review_required"] is True
     assert report["quality_certified"] is False
     assert baseline.read_bytes() == original_v2
