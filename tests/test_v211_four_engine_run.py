@@ -935,6 +935,7 @@ def test_safe_error_summary_ignores_unhashable_secondary_error_class(secondary):
         "error_type": "RuntimeError",
         "error_class": "vulkan_initialization_failed",
         "secondary_error_class": secondary,
+        "details_redacted": True,
         "stderr": "private native stderr must not escape",
     })
 
