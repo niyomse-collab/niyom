@@ -192,7 +192,11 @@ def _safe_error_summary(value: object) -> dict:
             "details_redacted": True,
         }
         secondary = value.get("secondary_error_class")
-        if secondary in _SAFE_ERROR_CLASSES and secondary != error_class:
+        if (
+            isinstance(secondary, str)
+            and secondary in _SAFE_ERROR_CLASSES
+            and secondary != error_class
+        ):
             result["secondary_error_class"] = secondary
         return result
     raw = str(value)

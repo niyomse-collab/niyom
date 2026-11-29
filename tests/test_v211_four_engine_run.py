@@ -929,6 +929,22 @@ def test_safe_error_summary_preserves_only_allowlisted_secondary_signal():
 
 
 
+@pytest.mark.parametrize("secondary", [[], {}, {"unexpected": "value"}])
+def test_safe_error_summary_ignores_unhashable_secondary_error_class(secondary):
+    redacted = _safe_error_summary({
+        "error_type": "RuntimeError",
+        "error_class": "vulkan_initialization_failed",
+        "secondary_error_class": secondary,
+        "stderr": "private native stderr must not escape",
+    })
+
+    assert redacted == {
+        "error_type": "RuntimeError",
+        "error_class": "vulkan_initialization_failed",
+        "details_redacted": True,
+    }
+
+
 def test_safe_execution_record_preserves_wddm_only_gpu_attribution_for_shop_gate():
     from tools.v211_shop_gpu_diagnostic import _runtime_device_evidence_verified
 
