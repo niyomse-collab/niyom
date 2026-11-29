@@ -1040,3 +1040,30 @@ def test_tiled_runner_blocks_fusion_when_any_native_tile_pid_is_unverified(tmp_p
         assert process["runtime_device_use_verified"] is False
     assert baseline.read_bytes() == baseline_before
     assert not (output_dir / "four_engine_fused_preview.png").exists()
+
+def test_runner_rejects_symlink_output_directory_before_cleanup(tmp_path, monkeypatch):
+    source = tmp_path / "source.png"
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    marker = output_dir / "three_engine_priority_preview.png"
+    marker.write_bytes(b"unrelated target data")
+
+    original_is_symlink = Path.is_symlink
+
+    def report_output_dir_as_symlink(path):
+        if path == output_dir:
+            return True
+        return original_is_symlink(path)
+
+    monkeypatch.setattr(Path, "is_symlink", report_output_dir_as_symlink)
+
+    with pytest.raises(RuntimeError, match="output directory may not be a symlink"):
+        runner.run(
+            source,
+            output_dir,
+            tmp_path / "unused-config.json",
+            (16, 16),
+            real_engines=False,
+        )
+
+    assert marker.read_bytes() == b"unrelated target data"
