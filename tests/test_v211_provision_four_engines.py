@@ -220,3 +220,64 @@ def test_embedded_anime4k_is_not_allowed_with_wrong_executable_hash(tmp_path, mo
     manifest.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="SHA256 mismatch"):
         load_real_engine_manifest(manifest)
+
+
+
+def test_symlink_install_directory_is_rejected_without_touching_target(
+    tmp_path, monkeypatch
+):
+    archives = _fake_archives(tmp_path, monkeypatch)
+    target = tmp_path / "target"
+    target.mkdir()
+    marker = target / "keep.txt"
+    marker.write_text("untouched", encoding="utf-8")
+    linked = tmp_path / "linked"
+    try:
+        linked.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable on this runner")
+
+    manifest = tmp_path / "manifest.json"
+    with pytest.raises(ValueError, match="install directory.*symlink or reparse point"):
+        provision.provision_from_archives(archives, linked, manifest)
+
+    assert linked.is_symlink()
+    assert marker.read_text(encoding="utf-8") == "untouched"
+    assert not manifest.exists()
+
+
+def test_parent_symlink_install_directory_is_rejected_before_mkdir(
+    tmp_path, monkeypatch
+):
+    archives = _fake_archives(tmp_path, monkeypatch)
+    target_parent = tmp_path / "real-parent"
+    target_parent.mkdir()
+    marker = target_parent / "keep.txt"
+    marker.write_text("untouched", encoding="utf-8")
+    linked_parent = tmp_path / "linked-parent"
+    try:
+        linked_parent.symlink_to(target_parent, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable on this runner")
+
+    install = linked_parent / "engines"
+    manifest = tmp_path / "manifest.json"
+    with pytest.raises(ValueError, match="install directory.*symlink or reparse point"):
+        provision.provision_from_archives(archives, install, manifest)
+
+    assert marker.read_text(encoding="utf-8") == "untouched"
+    assert not (target_parent / "engines").exists()
+    assert not manifest.exists()
+
+
+def test_existing_file_cannot_be_used_as_install_directory(tmp_path, monkeypatch):
+    archives = _fake_archives(tmp_path, monkeypatch)
+    install = tmp_path / "not-a-directory.txt"
+    install.write_text("keep", encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+
+    with pytest.raises(ValueError, match="install directory must be a directory"):
+        provision.provision_from_archives(archives, install, manifest)
+
+    assert install.read_text(encoding="utf-8") == "keep"
+    assert not manifest.exists()
