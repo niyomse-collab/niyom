@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import zipfile
 
 import pytest
@@ -280,4 +281,42 @@ def test_existing_file_cannot_be_used_as_install_directory(tmp_path, monkeypatch
         provision.provision_from_archives(archives, install, manifest)
 
     assert install.read_text(encoding="utf-8") == "keep"
+    assert not manifest.exists()
+
+
+
+@pytest.mark.parametrize("reparse_component", ["install", "parent"])
+def test_reparse_install_path_is_rejected_before_any_write(
+    tmp_path, monkeypatch, reparse_component
+):
+    archives = _fake_archives(tmp_path, monkeypatch)
+    parent = tmp_path / "install-parent"
+    parent.mkdir()
+    install = parent / "engines"
+    install.mkdir()
+    marker = install / "keep.txt"
+    marker.write_text("untouched", encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    component = install if reparse_component == "install" else parent
+
+    original_lstat = Path.lstat
+
+    def lstat_with_reparse_metadata(path):
+        info = original_lstat(path)
+        if path == component:
+            return SimpleNamespace(
+                st_mode=info.st_mode,
+                st_file_attributes=0x400,
+            )
+        return info
+
+    monkeypatch.setattr(Path, "lstat", lstat_with_reparse_metadata)
+
+    with pytest.raises(
+        ValueError,
+        match="install directory.*symlink or reparse point",
+    ):
+        provision.provision_from_archives(archives, install, manifest)
+
+    assert marker.read_text(encoding="utf-8") == "untouched"
     assert not manifest.exists()
