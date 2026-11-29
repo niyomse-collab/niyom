@@ -1091,3 +1091,59 @@ def test_runner_rejects_junction_output_directory_before_cleanup(tmp_path, monke
         )
 
     assert marker.read_bytes() == b"unrelated junction target data"
+
+def test_runner_rejects_symlink_parent_of_output_directory_before_cleanup(tmp_path, monkeypatch):
+    source = tmp_path / "source.png"
+    parent = tmp_path / "redirect"
+    output_dir = parent / "out"
+    parent.mkdir()
+    output_dir.mkdir()
+    marker = output_dir / "three_engine_priority_preview.png"
+    marker.write_bytes(b"unrelated parent-symlink target data")
+
+    original_is_symlink = Path.is_symlink
+
+    def report_parent_as_symlink(path):
+        if path == parent:
+            return True
+        return original_is_symlink(path)
+
+    monkeypatch.setattr(Path, "is_symlink", report_parent_as_symlink)
+
+    with pytest.raises(RuntimeError, match="output path may not contain a symlink or junction"):
+        runner.run(
+            source,
+            output_dir,
+            tmp_path / "unused-config.json",
+            (16, 16),
+            real_engines=False,
+        )
+
+    assert marker.read_bytes() == b"unrelated parent-symlink target data"
+
+
+def test_runner_rejects_junction_parent_of_output_directory_before_cleanup(tmp_path, monkeypatch):
+    parent = tmp_path / "redirect"
+    output_dir = parent / "out"
+    parent.mkdir()
+    output_dir.mkdir()
+    marker = output_dir / "four_engine_fused_preview.png"
+    marker.write_bytes(b"unrelated parent-junction target data")
+
+    monkeypatch.setattr(
+        Path,
+        "is_junction",
+        lambda path: path == parent,
+        raising=False,
+    )
+
+    with pytest.raises(RuntimeError, match="output path may not contain a symlink or junction"):
+        runner.run(
+            tmp_path / "source.png",
+            output_dir,
+            tmp_path / "unused-config.json",
+            (16, 16),
+            real_engines=False,
+        )
+
+    assert marker.read_bytes() == b"unrelated parent-junction target data"
