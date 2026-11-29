@@ -382,11 +382,16 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
         ) from exc
     if output_dir.exists() and not output_dir.is_dir():
         raise RuntimeError("four-engine output path is not a directory")
-    # These preview/report paths are owned by this runner. Callers may reuse an
-    # output directory; remove stale sidecars before validation or native launch
-    # so a failed GPU gate cannot leave a prior run looking like current output.
+    # These candidate/preview/report paths are owned by this runner. Callers
+    # may reuse an output directory; remove every stale raster before manifest,
+    # GPU or native preflight so a blocked run cannot leave prior customer pixels
+    # looking like output from the current invocation.
     if output_dir.is_dir():
         for name in (
+            "real_esrgan.png",
+            "waifu2x.png",
+            "real_cugan.png",
+            "anime4k.png",
             "three_engine_priority_preview.png",
             "four_engine_fused_preview.png",
             "four_engine_report.json",

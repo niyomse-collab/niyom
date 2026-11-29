@@ -777,6 +777,37 @@ def test_real_engine_runner_withholds_primary_preview_without_primary_gpu_proof(
     assert probe.closed is True
 
 
+
+def test_runner_clears_stale_native_candidates_before_manifest_preflight(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.png"
+    output_dir = tmp_path / "reused-output"
+    Image.new("RGB", (8, 8), (20, 80, 120)).save(source)
+    output_dir.mkdir()
+    stale_candidates = []
+    for name in ENGINES:
+        candidate = output_dir / (name + ".png")
+        Image.new("RGB", (16, 16), (255, 0, 0)).save(candidate)
+        stale_candidates.append(candidate)
+
+    def fail_manifest(_path):
+        raise RuntimeError("synthetic manifest preflight failure")
+
+    monkeypatch.setattr(runner, "load_real_engine_manifest", fail_manifest)
+
+    with pytest.raises(RuntimeError, match="synthetic manifest preflight failure"):
+        runner.run(
+            source,
+            output_dir,
+            tmp_path / "missing-manifest.json",
+            (16, 16),
+            real_engines=True,
+        )
+
+    assert all(not candidate.exists() for candidate in stale_candidates)
+    assert not (output_dir / "four_engine_report.json").exists()
+
 def test_primary_preview_allows_anime4k_failure_only_when_all_three_primary_gpus_are_verified(
     tmp_path, monkeypatch
 ):
