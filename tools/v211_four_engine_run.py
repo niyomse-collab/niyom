@@ -114,6 +114,7 @@ def _header_image_size(path: Path) -> tuple[int, int]:
 _NCNN_ENGINES = ("real_esrgan", "waifu2x", "real_cugan")
 _SAFE_ERROR_CLASSES = {
     "vulkan_initialization_failed",
+    "windows_access_violation",
     "timeout",
     "missing_output",
     "output_validation_failed",
@@ -182,13 +183,18 @@ def _safe_error_summary(value: object) -> dict:
             if supplied_class in _SAFE_ERROR_CLASSES
             else "engine_failed"
         )
-        # Deliberately reconstruct the record instead of copying the caller's
-        # dictionary: extra keys may contain stderr, argv, or private paths.
-        return {
+        # Preserve only a second allowlisted diagnostic signal when present.
+        # Deliberately reconstruct the record instead of copying caller data:
+        # extra keys may contain stderr, argv, or private paths.
+        result = {
             "error_type": error_type,
             "error_class": error_class,
             "details_redacted": True,
         }
+        secondary = value.get("secondary_error_class")
+        if secondary in _SAFE_ERROR_CLASSES and secondary != error_class:
+            result["secondary_error_class"] = secondary
+        return result
     raw = str(value)
     prefix = raw.split(":", 1)[0].strip()
     error_type = (
@@ -197,16 +203,25 @@ def _safe_error_summary(value: object) -> dict:
         else "EngineError"
     )
     lowered = raw.casefold()
-    # Match only explicit loader/device-initialization failures. A generic
-    # "Vulkan" mention can describe an invalid adapter index or binding bug,
-    # which must remain a candidate failure rather than a host-only skip.
-    if any(token in lowered for token in (
+    # Keep explicit loader failures distinct from native process exit statuses.
+    # 0xC0000005 is the Windows STATUS_ACCESS_VIOLATION code; its presence is
+    # evidence about the process exit, not proof that the NVIDIA driver caused it.
+    vulkan_initialization = any(token in lowered for token in (
         "vkcreateinstance failed",
         "vulkan unavailable",
         "no vulkan device",
         "vulkan device not found",
-    )):
+    ))
+    windows_access_violation = any(token in lowered for token in (
+        "0xc0000005",
+        "-1073741819",
+        "3221225477",
+        "access violation",
+    ))
+    if vulkan_initialization:
         error_class = "vulkan_initialization_failed"
+    elif windows_access_violation:
+        error_class = "windows_access_violation"
     elif "runtime vram reserve breached" in lowered:
         error_class = "vram_budget_exceeded"
     elif "runtime vram telemetry unavailable" in lowered:
@@ -219,11 +234,17 @@ def _safe_error_summary(value: object) -> dict:
         error_class = "output_validation_failed"
     else:
         error_class = "engine_failed"
-    return {
+    result = {
         "error_type": error_type,
         "error_class": error_class,
         "details_redacted": True,
     }
+    # A native process can report a Vulkan loader failure and then terminate
+    # with STATUS_ACCESS_VIOLATION. Retain both allowlisted signals without
+    # exposing stderr, command arguments, or local paths.
+    if vulkan_initialization and windows_access_violation:
+        result["secondary_error_class"] = "windows_access_violation"
+    return result
 
 
 def _privacy_safe_report(report: dict) -> dict:

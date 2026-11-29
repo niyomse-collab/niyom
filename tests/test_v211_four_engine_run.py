@@ -868,14 +868,21 @@ def test_primary_preview_allows_anime4k_failure_only_when_all_three_primary_gpus
     assert probe.closed is True
 
 
-def test_safe_error_summary_requires_explicit_vulkan_initialization_failure():
-    from tools.v211_four_engine_run import _safe_error_summary
-
+def test_safe_error_summary_separates_vulkan_loader_and_windows_access_violation():
     loader_failure = _safe_error_summary(
         "RuntimeError: vkCreateInstance failed -9"
     )
     missing_device = _safe_error_summary(
         "RuntimeError: Vulkan device not found"
+    )
+    access_violation_hex = _safe_error_summary(
+        "RuntimeError: native engine exited with status 0xC0000005"
+    )
+    access_violation_signed = _safe_error_summary(
+        "RuntimeError: native engine exited with code -1073741819"
+    )
+    combined_failure = _safe_error_summary(
+        "RuntimeError: vkCreateInstance failed -9; process exited with 0xC0000005"
     )
     invalid_index = _safe_error_summary(
         "RuntimeError: Vulkan device index 3 does not match GTX 1660 Ti"
@@ -889,13 +896,36 @@ def test_safe_error_summary_requires_explicit_vulkan_initialization_failure():
 
     assert loader_failure["error_class"] == "vulkan_initialization_failed"
     assert missing_device["error_class"] == "vulkan_initialization_failed"
+    assert access_violation_hex["error_class"] == "windows_access_violation"
+    assert access_violation_signed["error_class"] == "windows_access_violation"
+    assert combined_failure["error_class"] == "vulkan_initialization_failed"
+    assert combined_failure["secondary_error_class"] == "windows_access_violation"
     assert invalid_index["error_class"] == "engine_failed"
     assert binding_failure["error_class"] == "engine_failed"
     assert invalid_gpu_device["error_class"] == "engine_failed"
     assert all(item["details_redacted"] is True for item in (
-        loader_failure, missing_device, invalid_index,
+        loader_failure, missing_device, access_violation_hex,
+        access_violation_signed, combined_failure, invalid_index,
         binding_failure, invalid_gpu_device,
     ))
+
+
+def test_safe_error_summary_preserves_only_allowlisted_secondary_signal():
+    redacted = _safe_error_summary({
+        "error_type": "RuntimeError",
+        "error_class": "vulkan_initialization_failed",
+        "secondary_error_class": "windows_access_violation",
+        "details_redacted": True,
+        "stderr": "private native stderr must not escape",
+        "command": ["private.exe", "--secret"],
+    })
+
+    assert redacted == {
+        "error_type": "RuntimeError",
+        "error_class": "vulkan_initialization_failed",
+        "secondary_error_class": "windows_access_violation",
+        "details_redacted": True,
+    }
 
 
 
