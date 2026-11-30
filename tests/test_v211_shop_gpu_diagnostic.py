@@ -402,7 +402,7 @@ def test_probe_gpu_uses_native_vulkan_loader_when_vulkaninfo_is_missing(
     assert report["dxgi_target_adapter_luid"] == "0x00000001_0x00000002"
     assert report["vulkaninfo"]["success"] is False
     assert report["vulkaninfo"]["inventory_source"] == "vulkan_loader_native"
-    assert report["cuda_12_8_driver_compatibility"]["status"] == "full_cuda_12_8_ga_driver_compatible"
+    assert report["cuda_12_8_driver_compatibility"]["status"] == "full_cuda_12_8_1_update_1_driver_compatible"
     # Native loader inventory is sufficient for device binding; the optional
     # SDK command must not be falsely reported as executed.
     from tools.v211_gpu_device_binding import resolve_device_selection
