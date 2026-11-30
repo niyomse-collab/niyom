@@ -29,9 +29,12 @@ def test_parse_nvidia_driver_version_uses_nvidia_smi_format(raw, expected):
     ("driver", "expected_status", "minor", "full"),
     [
         ("451.67", "below_cuda_12x_minor_compatibility_floor", False, False),
-        ("528.33", "minor_compatibility_only_full_cuda_12_8_driver_not_met", True, False),
-        ("560.94", "minor_compatibility_only_full_cuda_12_8_driver_not_met", True, False),
-        ("570.65", "full_cuda_12_8_ga_driver_compatible", True, True),
+        ("528.33", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("560.94", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("570.65", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.30", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.60", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.61", "full_cuda_12_8_1_update_1_driver_compatible", True, True),
     ],
 )
 def test_classify_cuda_driver_floor_is_diagnostic_only(driver, expected_status, minor, full):
@@ -41,7 +44,10 @@ def test_classify_cuda_driver_floor_is_diagnostic_only(driver, expected_status, 
     }])
     assert report["status"] == expected_status
     assert report["cuda_12x_minor_compatibility"] is minor
-    assert report["cuda_12_8_ga_driver_requirement_met"] is full
+    assert report["cuda_12_8_1_update_1_driver_requirement_met"] is full
+    assert report["pytorch_wheel"] == "2.11.0+cu128"
+    assert report["cuda_build_version"] == "12.8.1"
+    assert report["minimum_windows_driver_cuda_12_8_1_update_1"] == "572.61"
     assert report["torch_cuda_runtime_initialized"] is False
     assert "backends are checked separately" in report["scope"]
 
@@ -49,8 +55,8 @@ def test_classify_cuda_driver_floor_is_diagnostic_only(driver, expected_status, 
 def test_classify_fails_closed_for_missing_ambiguous_or_unparseable_target():
     missing = compat.classify_cuda_12_8_driver_compatibility([])
     ambiguous = compat.classify_cuda_12_8_driver_compatibility([
-        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "570.65"},
-        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "570.65"},
+        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "572.61"},
+        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "572.61"},
     ])
     unparseable = compat.classify_cuda_12_8_driver_compatibility([{
         "name": "NVIDIA GeForce GTX 1660 Ti",
@@ -59,7 +65,7 @@ def test_classify_fails_closed_for_missing_ambiguous_or_unparseable_target():
     assert missing["status"] == "target_gpu_missing_or_ambiguous"
     assert ambiguous["status"] == "target_gpu_missing_or_ambiguous"
     assert unparseable["status"] == "driver_version_unparseable"
-    assert unparseable["cuda_12_8_ga_driver_requirement_met"] is None
+    assert unparseable["cuda_12_8_1_update_1_driver_requirement_met"] is None
 
 
 def test_probe_is_read_only_and_uses_nvidia_smi_on_windows():
@@ -116,7 +122,7 @@ def test_warning_explains_cuda_scope_and_keeps_vulkan_engines_independent():
         "driver_version": "451.67",
     }])
     message, colour = compat.format_cuda_driver_status(report)
-    assert "PyTorch CUDA 12.8" in message
+    assert "PyTorch CUDA 12.8.1" in message
     assert "V2 ยังใช้ได้" in message
     assert "คำเตือนนี้ไม่ปิด Native Engines" in message
     assert "ตรวจ Backend แยก" in message
