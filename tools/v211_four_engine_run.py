@@ -430,7 +430,7 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
     # The official release manifests pin all native executables to 2x.
     # Enforce that contract even for diagnostic runs without a V2 reference,
     # before loading the manifest or spending time on native inference.
-    if real_engines:
+    if v2_reference is None and real_engines:
         official_source_size = _header_image_size(source)
         if tuple(size) != (
             official_source_size[0] * OFFICIAL_NATIVE_SCALE,
@@ -462,6 +462,11 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
         if native_scale is None:
             raise ValueError(
                 "four-engine research commands require exact 2x or 4x source geometry"
+            )
+        if real_engines and native_scale != OFFICIAL_NATIVE_SCALE:
+            raise ValueError(
+                "official four-engine manifest is pinned to native 2x; "
+                "use the application bridge half-target seed for 4x/8x print outputs"
             )
         if large_job and tuple(size) != (source_size[0] * 2, source_size[1] * 2):
             raise ValueError(
