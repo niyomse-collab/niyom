@@ -2221,3 +2221,66 @@ def test_bridge_discards_candidate_when_input_changes_during_native_inference(
     else:
         assert concurrent_v2_bytes is not None
         assert baseline.read_bytes() == concurrent_v2_bytes
+
+@pytest.mark.parametrize("changed_input", ["source", "accepted_v2"])
+def test_bridge_rechecks_input_pair_after_qa_evidence_write(
+    tmp_path, monkeypatch, changed_input
+):
+    source, baseline = _images(tmp_path)
+    source_before = source.read_bytes()
+    baseline_before = baseline.read_bytes()
+    evidence_root = tmp_path / "private-evidence"
+    monkeypatch.setenv("NIYOMSIL_V211_FOUR_AI", "1")
+    monkeypatch.setenv(
+        "NIYOMSIL_V211_FOUR_AI_MANIFEST",
+        str(tmp_path / "manifest.json"),
+    )
+    monkeypatch.setenv("NIYOMSIL_V211_FOUR_AI_EVIDENCE_DIR", str(evidence_root))
+    from tools import v211_four_engine_run
+
+    engine_names = ("real_esrgan", "waifu2x", "real_cugan", "anime4k")
+
+    def verified_run(_src, output_dir, _manifest, size, **_kwargs):
+        output_dir.mkdir(parents=True, exist_ok=True)
+        fused = output_dir / "four_engine_fused_preview.png"
+        Image.new("RGBA", size, (120, 110, 100, 120)).save(fused)
+        return {
+            "ready_for_fusion_research": True,
+            "completed_engine_count": 4,
+            "completed_engine_names": list(engine_names),
+            "runtime_device_use_verified": True,
+            "per_engine_runtime_device_use_verified": {
+                name: True for name in engine_names
+            },
+            "four_engine_fusion": {
+                "fusion_implemented": True,
+                "all_four_engine_candidates_consumed": True,
+                "all_four_engine_pixels_contributed": True,
+                "output": str(fused),
+                "output_sha256": "0" * 64,
+            },
+        }
+
+    def write_evidence_then_mutate(report_path, _result, **_kwargs):
+        report_path.write_text('{"synthetic": true}', encoding="utf-8")
+        changed_path = source if changed_input == "source" else baseline
+        changed_size = (8, 8) if changed_input == "source" else (16, 16)
+        Image.new("RGBA", changed_size, (90, 80, 70, 120)).save(changed_path)
+        return report_path
+
+    monkeypatch.setattr(v211_four_engine_run, "run", verified_run)
+    monkeypatch.setattr(bridge, "_write_qa_evidence_report", write_evidence_then_mutate)
+
+    result = bridge.maybe_run_four_engine_assist(source, baseline)
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "RuntimeError"
+    assert result["v2_output_preserved"] is True
+    assert not evidence_root.exists() or not list(evidence_root.iterdir())
+    assert not list(tmp_path.glob("*.V211-4AI-QA-*.png"))
+    if changed_input == "source":
+        assert source.read_bytes() != source_before
+        assert baseline.read_bytes() == baseline_before
+    else:
+        assert baseline.read_bytes() != baseline_before
+        assert source.read_bytes() == source_before
