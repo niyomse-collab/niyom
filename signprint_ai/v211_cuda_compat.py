@@ -83,7 +83,7 @@ def classify_cuda_12_8_driver_compatibility(devices: list[dict]) -> dict:
     if parsed < CUDA_12X_MINOR_COMPAT_WINDOWS_MIN:
         status = "below_cuda_12x_minor_compatibility_floor"
         minor_compatible = False
-        full_12_8 = False
+        full_12_8_1 = False
     elif parsed < CUDA_12_8_1_UPDATE_1_WINDOWS_MIN:
         status = "minor_compatibility_only_full_cuda_12_8_1_driver_not_met"
         minor_compatible = True
