@@ -14,7 +14,7 @@ def _gpu():
     return {
         "nvidia_smi": {"available": True, "success": True, "devices": [{
             "name": "NVIDIA GeForce GTX 1660 Ti",
-            "driver_version": "570.65",
+            "driver_version": "572.61",
             "memory_total_mib": 6144,
             "memory_free_mib": 5500,
         }]},
@@ -359,7 +359,7 @@ def test_probe_gpu_uses_native_vulkan_loader_when_vulkaninfo_is_missing(
         if executable == "nvidia-smi.exe":
             return {
                 "available": True, "success": True, "status": "ok",
-                "stdout": '"NVIDIA GeForce GTX 1660 Ti", 570.65, 6144, 5500\n',
+                "stdout": '"NVIDIA GeForce GTX 1660 Ti", 572.61, 6144, 5500\n',
                 "stderr": "",
             }
         return {"available": False, "success": False, "status": "not_found"}
@@ -1252,17 +1252,19 @@ def test_runtime_evidence_accepts_wddm_only_with_per_process_gpu_engine_activity
 
 
 @pytest.mark.parametrize(
-    ("driver", "status", "minor_compatible", "full_12_8"),
+    ("driver", "status", "minor_compatible", "full_12_8_1"),
     [
         ("451.67", "below_cuda_12x_minor_compatibility_floor", False, False),
-        ("528.33", "minor_compatibility_only_full_cuda_12_8_driver_not_met", True, False),
-        ("560.94", "minor_compatibility_only_full_cuda_12_8_driver_not_met", True, False),
-        ("570.65", "full_cuda_12_8_ga_driver_compatible", True, True),
-        ("572.61", "full_cuda_12_8_ga_driver_compatible", True, True),
+        ("528.33", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("560.94", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("570.65", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.30", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.60", "minor_compatibility_only_full_cuda_12_8_1_driver_not_met", True, False),
+        ("572.61", "full_cuda_12_8_1_update_1_driver_compatible", True, True),
     ],
 )
-def test_cuda_12_8_driver_compatibility_reports_windows_driver_floors(
-    driver, status, minor_compatible, full_12_8
+def test_cuda_12_8_1_driver_compatibility_reports_windows_driver_floors(
+    driver, status, minor_compatible, full_12_8_1
 ):
     report = diagnostic._cuda_12_8_driver_compatibility([{
         "name": "NVIDIA GeForce GTX 1660 Ti",
@@ -1270,14 +1272,15 @@ def test_cuda_12_8_driver_compatibility_reports_windows_driver_floors(
     }])
     assert report["status"] == status
     assert report["cuda_12x_minor_compatibility"] is minor_compatible
-    assert report["cuda_12_8_ga_driver_requirement_met"] is full_12_8
+    assert report["cuda_12_8_1_update_1_driver_requirement_met"] is full_12_8_1
+    assert report["minimum_windows_driver_cuda_12_8_1_update_1"] == "572.61"
     assert report["torch_cuda_runtime_initialized"] is False
 
 
-def test_cuda_12_8_driver_compatibility_fails_closed_for_ambiguous_or_unknown_versions():
+def test_cuda_12_8_1_driver_compatibility_fails_closed_for_ambiguous_or_unknown_versions():
     ambiguous = diagnostic._cuda_12_8_driver_compatibility([
-        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "570.65"},
-        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "570.65"},
+        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "572.61"},
+        {"name": "NVIDIA GeForce GTX 1660 Ti", "driver_version": "572.61"},
     ])
     unknown = diagnostic._cuda_12_8_driver_compatibility([{
         "name": "NVIDIA GeForce GTX 1660 Ti",
@@ -1285,8 +1288,8 @@ def test_cuda_12_8_driver_compatibility_fails_closed_for_ambiguous_or_unknown_ve
     }])
     assert ambiguous["status"] == "target_gpu_missing_or_ambiguous"
     assert unknown["status"] == "driver_version_unparseable"
-    assert ambiguous["cuda_12_8_ga_driver_requirement_met"] is False
-    assert unknown["cuda_12_8_ga_driver_requirement_met"] is None
+    assert ambiguous["cuda_12_8_1_update_1_driver_requirement_met"] is False
+    assert unknown["cuda_12_8_1_update_1_driver_requirement_met"] is None
 
 
 def test_shop_diagnostic_enables_vram_guard_for_both_native_cases(tmp_path):

@@ -2176,3 +2176,13 @@ PR #20 ยังคงปิด optional HAT Assist route ที่มีใน 
 - ต้องพิสูจน์ native PID/adapter LUID/GPU activity และ VRAM telemetry ครบ **4/4** ระหว่างงานจริง; prelaunch LUID binding หรือ Synthetic CLI output ไม่ทดแทนหลักฐานนี้.
 - ยังไม่รับรอง peak VRAM ภายใต้ 6 GB, sustained tiled inference เกิน 18 MP, cancel ขณะ native process ใช้ GPU, custom/4x/8x geometry, private A/B ครบ 12 หมวด, Photoshop/MainTop/RIP หรือ physical print QA.
 - V2 remains accepted master. ไม่มี V1/V2 Stable modification, merge/release, customer-image commit หรือ quality-superiority claim.
+
+
+## 30 พฤศจิกายน 2569 — synchronize shop diagnostic with CUDA 12.8.1
+
+- ตรวจพบว่า UI ใช้ classifier ใหม่ใน `signprint_ai/v211_cuda_compat.py` แล้ว แต่ `tools/v211_shop_gpu_diagnostic.py` ยังมี classifier ซ้ำที่ใช้ CUDA 12.8.0 GA threshold **570.65** ทำให้รายงาน UI และ Shop Diagnostic อาจให้สถานะต่างกันสำหรับ Driver 570.65–572.60.
+- แก้ Shop Diagnostic ให้เรียก shared classifier ตัวเดียวกับ UI: CUDA 12.x minor-compatibility floor **528.33**; CUDA 12.8 Update 1 toolkit-driver threshold **572.61**. Driver 570.65 จึงเป็น minor-compatibility-only ไม่ใช่ full CUDA 12.8.1 Update 1.
+- ปรับ regression tests ครอบคลุม 451.67, 528.33, 560.94, 570.65, 572.30, 572.60 และ 572.61 รวมทั้ง missing/ambiguous/unparseable GPU.
+- อัปเดต report note และเอกสาร QA ปัจจุบันให้ใช้เกณฑ์เดียวกัน. บันทึก Candidate เก่าที่ลงวันที่ 13 พ.ย. คงไว้เป็น historical snapshots และถูก superseded สำหรับการตรวจ Driver ปัจจุบัน.
+- Source change อยู่เฉพาะ Draft PR #20; ไม่แก้ V1, accepted V2 Stable, GFPGAN หรือ Native Vulkan eligibility. ยังไม่เรียก self-hosted shop runner และไม่อ้างว่า CUDA Runtime/Native GPU inference ผ่าน.
+- Official source: [NVIDIA CUDA 12.8.1 Release Notes, Tables 2 and 3](https://docs.nvidia.com/cuda/archive/12.8.1/cuda-toolkit-release-notes/index.html).
