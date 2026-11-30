@@ -490,10 +490,11 @@ def test_runner_rejects_unsupported_fusion_scale_before_manifest_or_native_launc
 
 
 
+@pytest.mark.parametrize("include_v2_reference", [False, True])
 def test_runner_rejects_official_native_4x_before_manifest_or_native_launch(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, include_v2_reference
 ):
-    """Official manifests are fixed at 2x; the app bridge adapts 4x/8x targets."""
+    """Official manifests are fixed at 2x with or without a V2 fusion reference."""
     from tools import v211_four_engine_run as runner
 
     source = tmp_path / "source.png"
@@ -507,14 +508,14 @@ def test_runner_rejects_official_native_4x_before_manifest_or_native_launch(
         raise AssertionError("official manifest must not be read for unsupported native 4x")
 
     monkeypatch.setattr(runner, "load_real_engine_manifest", fail_if_manifest_read)
+    run_options = {"real_engines": True}
+    if include_v2_reference:
+        run_options["v2_reference"] = reference
 
     with pytest.raises(
         ValueError, match="official four-engine manifest is pinned to native 2x"
     ):
-        runner.run(
-            source, output_dir, config, (32, 32),
-            real_engines=True, v2_reference=reference,
-        )
+        runner.run(source, output_dir, config, (32, 32), **run_options)
 
     assert not output_dir.exists()
     assert not config.exists()

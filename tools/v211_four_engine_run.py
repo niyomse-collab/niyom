@@ -427,6 +427,19 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
             channels = 4 if source_header.mode == "RGBA" else 3
         if size[0] * channels > MAX_STREAMED_ROW_BYTES:
             raise RuntimeError("four-engine target row exceeds the safe streaming buffer limit")
+    # The official release manifests pin all native executables to 2x.
+    # Enforce that contract even for diagnostic runs without a V2 reference,
+    # before loading the manifest or spending time on native inference.
+    if real_engines:
+        official_source_size = _header_image_size(source)
+        if tuple(size) != (
+            official_source_size[0] * OFFICIAL_NATIVE_SCALE,
+            official_source_size[1] * OFFICIAL_NATIVE_SCALE,
+        ):
+            raise ValueError(
+                "official four-engine manifest is pinned to native 2x; "
+                "use the application bridge half-target seed for 4x/8x print outputs"
+            )
     if v2_reference is not None:
         reference_size = _header_image_size(Path(v2_reference))
         if reference_size[0] * reference_size[1] > MAX_STREAMED_PIXELS:
@@ -449,11 +462,6 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
         if native_scale is None:
             raise ValueError(
                 "four-engine research commands require exact 2x or 4x source geometry"
-            )
-        if real_engines and native_scale != OFFICIAL_NATIVE_SCALE:
-            raise ValueError(
-                "official four-engine manifest is pinned to native 2x; "
-                "use the application bridge half-target seed for 4x/8x print outputs"
             )
         if large_job and tuple(size) != (source_size[0] * 2, source_size[1] * 2):
             raise ValueError(
