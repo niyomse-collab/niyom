@@ -2173,3 +2173,51 @@ def test_large_four_x_rgba_bridge_preserves_v2_alpha_and_fails_closed_without_gp
     assert source.read_bytes() == source_before
     assert baseline.read_bytes() == baseline_before
     assert not list(tmp_path.glob("*.V211-4AI-QA-*.png"))
+
+
+@pytest.mark.parametrize("changed_input", ["source", "accepted_v2"])
+def test_bridge_discards_candidate_when_input_changes_during_native_inference(
+    tmp_path, monkeypatch, changed_input
+):
+    source, baseline = _images(tmp_path)
+    accepted_v2_before = baseline.read_bytes()
+    source_before = source.read_bytes()
+    monkeypatch.setenv("NIYOMSIL_V211_FOUR_AI", "1")
+    monkeypatch.setenv(
+        "NIYOMSIL_V211_FOUR_AI_MANIFEST",
+        str(tmp_path / "manifest.json"),
+    )
+    from tools import v211_four_engine_run
+
+    concurrent_v2_bytes = None
+
+    def mutate_during_inference(*args, **kwargs):
+        nonlocal concurrent_v2_bytes
+        changed_path = source if changed_input == "source" else baseline
+        Image.new(
+            "RGBA",
+            (8, 8) if changed_input == "source" else (16, 16),
+            (90, 80, 70, 120),
+        ).save(changed_path)
+        if changed_input == "accepted_v2":
+            concurrent_v2_bytes = baseline.read_bytes()
+        return {
+            "ready_for_fusion_research": False,
+            "completed_engine_count": 0,
+            "failures": {},
+        }
+
+    monkeypatch.setattr(v211_four_engine_run, "run", mutate_during_inference)
+    result = bridge.maybe_run_four_engine_assist(source, baseline)
+
+    assert result["status"] == "error"
+    assert result["error_type"] == "RuntimeError"
+    assert result["v2_output_preserved"] is True
+    assert not list(tmp_path.glob("*.V211-4AI-QA-*.png"))
+    assert not list(tmp_path.glob("*.V211-4AI-QA-*.qa.json"))
+    if changed_input == "source":
+        assert source.read_bytes() != source_before
+        assert baseline.read_bytes() == accepted_v2_before
+    else:
+        assert concurrent_v2_bytes is not None
+        assert baseline.read_bytes() == concurrent_v2_bytes
