@@ -488,6 +488,37 @@ def test_runner_rejects_unsupported_fusion_scale_before_manifest_or_native_launc
     assert not config.exists()
 
 
+
+
+def test_runner_rejects_official_native_4x_before_manifest_or_native_launch(
+    tmp_path, monkeypatch
+):
+    """Official manifests are fixed at 2x; the app bridge adapts 4x/8x targets."""
+    from tools import v211_four_engine_run as runner
+
+    source = tmp_path / "source.png"
+    reference = tmp_path / "accepted-v2-4x.png"
+    Image.new("RGB", (8, 8), (20, 80, 120)).save(source)
+    Image.new("RGB", (32, 32), (20, 80, 120)).save(reference)
+    config = tmp_path / "manifest-must-not-be-read.json"
+    output_dir = tmp_path / "must-not-be-created"
+
+    def fail_if_manifest_read(_path):
+        raise AssertionError("official manifest must not be read for unsupported native 4x")
+
+    monkeypatch.setattr(runner, "load_real_engine_manifest", fail_if_manifest_read)
+
+    with pytest.raises(
+        ValueError, match="official four-engine manifest is pinned to native 2x"
+    ):
+        runner.run(
+            source, output_dir, config, (32, 32),
+            real_engines=True, v2_reference=reference,
+        )
+
+    assert not output_dir.exists()
+    assert not config.exists()
+
 def test_runner_uses_disk_backed_native_tiles_for_large_png_jobs(tmp_path, monkeypatch):
     pytest.importorskip("pyvips")
     from tools import v211_four_engine_run as runner

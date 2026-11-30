@@ -42,10 +42,12 @@ def _sha256(path: Path) -> str:
 
 MAX_FOUR_ENGINE_PIXELS = 18_000_000
 
-# Fusion currently supports one native pass at 2x or 4x. Reject other scales
-# before reading the model manifest or launching any GPU process; native 8x
-# multi-pass is a separate, not-yet-certified workflow.
+# Research-only injected commands may target 2x or 4x. The pinned official
+# four-engine manifest is fixed at native 2x for every CLI (NCNN -s 2 and
+# Anime4KCPP -f 2). The application bridge maps requested print scales onto a
+# half-target seed before invoking this native 2x pass.
 SUPPORTED_FUSION_SCALES = (2, 4)
+OFFICIAL_NATIVE_SCALE = 2
 
 
 def _header_pixel_count(path: Path) -> int:
@@ -437,13 +439,21 @@ def run(source: Path, output_dir: Path, config: Path, size: tuple[int, int], *, 
                 "V2 reference dimensions differ from the requested four-engine target"
             )
         source_size = _header_image_size(source)
-        if not any(
-            tuple(size) == (source_size[0] * scale, source_size[1] * scale)
-            for scale in SUPPORTED_FUSION_SCALES
-        ):
+        native_scale = next(
+            (
+                scale for scale in SUPPORTED_FUSION_SCALES
+                if tuple(size) == (source_size[0] * scale, source_size[1] * scale)
+            ),
+            None,
+        )
+        if native_scale is None:
             raise ValueError(
-                "four-engine fusion requires exact 2x or 4x source geometry; "
-                "native 8x multi-pass is not implemented"
+                "four-engine research commands require exact 2x or 4x source geometry"
+            )
+        if real_engines and native_scale != OFFICIAL_NATIVE_SCALE:
+            raise ValueError(
+                "official four-engine manifest is pinned to native 2x; "
+                "use the application bridge half-target seed for 4x/8x print outputs"
             )
         if large_job and tuple(size) != (source_size[0] * 2, source_size[1] * 2):
             raise ValueError(
