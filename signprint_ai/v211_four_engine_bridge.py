@@ -768,6 +768,19 @@ def maybe_run_four_engine_assist(
                     type(exc).__name__,
                 )
                 qa_evidence_report = None
+
+        # Evidence serialization can take time. Recheck both inputs after it,
+        # not only before it, so a concurrent save during report generation
+        # cannot leave a QA image/report attached to stale Source or V2 bytes.
+        _verify_input_pair_unchanged(
+            original,
+            baseline,
+            source_sha256=source_sha256 or "",
+            v2_reference_sha256=v2_reference_sha256 or "",
+        )
+        if cancel and cancel():
+            raise InterruptedError("Processing stopped by user")
+
         return {
             "status": (
                 "four_engine_fusion_preview_ready"
