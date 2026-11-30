@@ -61,6 +61,25 @@ def _sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+def _verify_input_pair_unchanged(
+    source: Path,
+    v2_reference: Path,
+    *,
+    source_sha256: str,
+    v2_reference_sha256: str,
+) -> None:
+    """Discard QA if either input changed while native inference was running.
+
+    The bridge hashes both files before creating its private seed. Rechecking
+    immediately before returning or publishing evidence prevents a concurrent
+    editor/save operation from making the report's source/V2 hashes describe
+    different bytes than the files used during this run.
+    """
+    if _sha256_file(source) != source_sha256:
+        raise RuntimeError("source changed during four-engine QA; discard candidate")
+    if _sha256_file(v2_reference) != v2_reference_sha256:
+        raise RuntimeError("accepted V2 reference changed during four-engine QA; discard candidate")
+
 
 def _write_qa_evidence_report(
     report_path: Path,
@@ -695,6 +714,15 @@ def maybe_run_four_engine_assist(
                     private_output = str(sidecar)
                     qa_evidence_report = sidecar.with_name(sidecar.stem + ".qa.json")
 
+        # The source/V2 hashes were captured before seed creation. Recheck
+        # after native inference and candidate export so a concurrent save
+        # cannot leave a QA image/evidence report bound to stale input hashes.
+        _verify_input_pair_unchanged(
+            original,
+            baseline,
+            source_sha256=source_sha256 or "",
+            v2_reference_sha256=v2_reference_sha256 or "",
+        )
         if cancel and cancel():
             raise InterruptedError("Processing stopped by user")
 
