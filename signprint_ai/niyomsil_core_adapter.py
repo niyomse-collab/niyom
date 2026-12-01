@@ -117,13 +117,14 @@ def _four_engine_face_guard(
     if not isinstance(face_info, dict):
         # Missing face state is ambiguous at this optional boundary.
         return (), True
-    enabled = face_info.get("enabled")
-    if enabled is False:
-        # The operator explicitly did not request the V2/GFPGAN face stage.
-        return (), False
-    if enabled is not True:
-        # Legacy/incomplete face metadata cannot prove whether the stage ran.
-        return (), True
+    if "enabled" in face_info:
+        enabled = face_info.get("enabled")
+        if enabled is False:
+            # The operator explicitly did not request the V2/GFPGAN face stage.
+            return (), False
+        if enabled is not True:
+            # An explicit but invalid enabled flag is ambiguous.
+            return (), True
     if not face_info.get("applied"):
         # Face Protect was requested but did not complete (no detection,
         # unavailable model, or a skipped pass). Do not let auxiliary engines
