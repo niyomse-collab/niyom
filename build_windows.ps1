@@ -257,6 +257,22 @@ Write-Host "Building V2 UI + ARM V2.2.8 PyTorch Core..."
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller ARM Core build failed" }
 
 $exe = ".\dist\NiyomsilAIEnhancer\NiyomsilAIEnhancer.exe"
+# Ship the local-only GPU diagnostic with this experimental installer so the
+# shop PC does not need a separate repository checkout to run its acceptance gate.
+if ($experimentalV211) {
+    $shopDiagnosticSource = ".\\tools\\Run-V211-ShopGPU-Diagnostic.ps1"
+    $shopDiagnosticPackaged = ".\\dist\\NiyomsilAIEnhancer\\Run-V211-ShopGPU-Diagnostic.ps1"
+    if (-not (Test-Path -LiteralPath $shopDiagnosticSource -PathType Leaf)) {
+        throw "V2.1.1 shop GPU diagnostic source is missing."
+    }
+    Copy-Item -LiteralPath $shopDiagnosticSource -Destination $shopDiagnosticPackaged -Force
+    $shopDiagnosticHash = (Get-FileHash -LiteralPath $shopDiagnosticPackaged -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($shopDiagnosticHash -notmatch '^[0-9a-f]{64}$') {
+        throw "V2.1.1 shop GPU diagnostic SHA256 is invalid."
+    }
+    Write-Host "SHOP GPU DIAGNOSTIC PACKAGED: $shopDiagnosticHash"
+}
+
 $packedModel = ".\dist\NiyomsilAIEnhancer\_internal\models\RealESRGAN_x4plus.pth"
 $packedGfpgan = ".\dist\NiyomsilAIEnhancer\_internal\models\face\GFPGANv1.4.pth"
 $packedRetina = ".\dist\NiyomsilAIEnhancer\_internal\models\face\detection_Resnet50_Final.pth"
@@ -331,6 +347,10 @@ Important:
 - CMYK/ICC conversion is export-only.
 "@ | Set-Content ".\dist\NiyomsilAIEnhancer\$proofName" -Encoding utf8
 
+if ($experimentalV211) {
+    Add-Content -LiteralPath ".\\dist\\NiyomsilAIEnhancer\\$proofName" -Value "Shop GPU diagnostic script SHA256: $shopDiagnosticHash" -Encoding ascii
+}
+
 Get-Item $exe | Format-List FullName,Length
 Get-Item $packedModel | Format-List FullName,Length
 Get-Item $packedGfpgan | Format-List FullName,Length
@@ -349,7 +369,9 @@ if (-not $SkipInstaller) {
     }
 
     Write-Host "Building Windows installer..."
-    if ($Channel -eq "v2") {
+    if ($experimentalV211) {
+        & $iscc "/DMyAppVersion=$Version" "/DCandidateSourceSha=$sourceCommit" $installerScript
+    } elseif ($Channel -eq "v2") {
         & $iscc "/DMyAppVersion=$Version" $installerScript
     } else {
         & $iscc $installerScript
