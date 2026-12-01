@@ -140,19 +140,32 @@ def blend_v2_with_hat(v2_pixels, hat_pixels, strength=0.85, protected_regions=()
 class HATAssistEngine:
     """V2 engine plus HAT, preserving the existing .enhance/.enhance_tile API."""
 
-    def __init__(self, v2_engine, hat_engine, strength=0.85, protected_regions=()):
+    def __init__(
+        self, v2_engine, hat_engine, strength=0.85, protected_regions=(),
+        failure_type=None,
+    ):
         self.v2 = v2_engine
         self.hat = hat_engine
         self.strength = strength
         self.protected_regions = protected_regions
-        # HAT needs smaller inference tiles than V2's Real-ESRGAN 256 tile.
-        self.upsampler = SimpleNamespace(
-            tile_size=min(v2_engine.upsampler.tile_size or 256,
-                          hat_engine.upsampler.tile_size or 96),
-            tile_pad=max(v2_engine.upsampler.tile_pad, hat_engine.upsampler.tile_pad),
-        )
-        self.hat_assist_status = "enabled"
-        self.hat_failure_type = None
+        if hat_engine is None:
+            # Keep the V2 wrapper API, including next_pass_engine(), even when
+            # HAT failed to initialize. This matters for the approved 8x flow.
+            self.upsampler = SimpleNamespace(
+                tile_size=getattr(v2_engine.upsampler, "tile_size", None) or 256,
+                tile_pad=getattr(v2_engine.upsampler, "tile_pad", 32),
+            )
+            self.hat_assist_status = "fallback_v2_only"
+            self.hat_failure_type = failure_type or "HATUnavailable"
+        else:
+            # HAT needs smaller inference tiles than V2's Real-ESRGAN 256 tile.
+            self.upsampler = SimpleNamespace(
+                tile_size=min(v2_engine.upsampler.tile_size or 256,
+                              hat_engine.upsampler.tile_size or 96),
+                tile_pad=max(v2_engine.upsampler.tile_pad, hat_engine.upsampler.tile_pad),
+            )
+            self.hat_assist_status = "enabled"
+            self.hat_failure_type = None
 
     def _disable_hat(self, exc, status):
         """Drop a failed optional HAT model without failing the V2 job."""
