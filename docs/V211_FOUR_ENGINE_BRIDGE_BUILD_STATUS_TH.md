@@ -2284,3 +2284,55 @@ PR #20 ยังคงปิด optional HAT Assist route ที่มีใน 
 - ยืนยัน Vulkan index, Vulkan deviceLUID = DXGI AdapterLuid, NCNN `-g`, Anime4KCPP `-p/-d`, live PID-to-adapter/GPU Engine activity และ VRAM telemetry ครบ 4/4.
 - ยังไม่รับรอง sustained native inference >18 MP, VRAM peak ภายใต้ 6 GiB, cancellation ขณะ GPU load, A/B ภาพจริง 12 หมวด, Photoshop/MainTop/RIP หรือ physical print quality.
 - V2 remains accepted master. No V1/V2 Stable change, merge/release, customer-image upload, binary/weight commit, or quality-superiority claim.
+
+
+## 1 ธันวาคม 2569 21:24 ICT — exact PR HEAD aaa9763 / Windows Candidate #1206
+
+### ขอบเขตและสถานะ
+- PR #20 HEAD ก่อนบันทึกสถานะนี้: `aaa976360b2d8176116f6b7f675640083687aef5`, branch `work/v211-four-engine-v2-bridge-20261103`; PR #20 ยังคง OPEN / DRAFT / UNMERGED.
+- PR #20 base SHA `288dd8501c230a118d9a7e60d2522a2cc7411bcc` ตรงกับ HEAD ของ PR #18 ซึ่งยัง OPEN / DRAFT / UNMERGED.
+- PR #20 มี 92 changed paths. Diff ไม่มี `signprint_ai/face_module/`, `signprint_ai/large_faces.py` หรือ `signprint_ai/v211_face_contract.py`; face/GFPGAN contract เหล่านั้นสืบทอดจาก PR #18 โดย PR #20 ไม่แก้เพิ่ม. `niyomsil_core_adapter.py` ถูกแก้เพื่อเรียก optional bridge หลัง V2 บันทึกภาพเสร็จ; bridge สร้าง QA sidecar แยกและไม่แทนที่ V2.
+- ไม่มี V1/V2 Stable path, native executable/archive/model weight/checkpoint หรือ customer-image file ถูกเพิ่มใน PR #20 diff.
+
+### Windows Candidate #1206 — SUCCESS บน exact HEAD
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46646670644) — ทั้ง `bridge-tests` และ `windows-v2-candidate` SUCCESS; Windows Candidate checkout exact source SHA `aaa976360b2d8176116f6b7f675640083687aef5`.
+- Bridge/Fusion/coordination: **551 passed**; privacy/provisioning/hash: **79 passed**; รวม Candidate-specific tests **630 passed**.
+- Frozen checks ผ่าน: source syntax; V2 output preservation/four-engine coordination; privacy/model hashes/provisioning; synthetic Inno Setup consent/uninstall lifecycle; packaged V2 imports; single-page BigTIFF/streamed libvips QA dispatch; packaged provisioning dispatch; fault-injected download retry; ดาวน์โหลด official Windows archives ทั้งสี่และติดตั้งผ่าน Frozen EXE ใน isolated LOCALAPPDATA; ตรวจ manifest แยกอิสระว่า executable ทั้งสี่ครบ; consented cache cleanup; shop diagnostic command/launcher dispatch; BUILD_PROOF exact source SHA; provenance verifier; installer slice SHA256 ทุกส่วน.
+- Log ยืนยัน `FROZEN MANIFEST READY: anime4k,real_cugan,real_esrgan,waifu2x`. นี่เป็นหลักฐาน frozen provisioning ใน isolated CI จริง ไม่ใช่แค่ import/preflight แต่ไม่ใช่การรัน inference บน GPU.
+
+### Candidate artifact #1206
+- Artifact ID **15488184315**, ขนาด **2,586,005,015 bytes**.
+- Artifact ZIP SHA256: `71aa8e0b0c660fee58a848a00d27665e87e15fc2f9da9d85b305c921c455a975`.
+- Installer SHA256: `2f688b4a49648cd35d1565d1a54a1ee7a995ff562916f72da216de677960997f`.
+- [ดาวน์โหลด Experimental Candidate #1206](https://github.com/niyomse-collab/niyom/actions/runs/46646670644/artifacts/15488184315); หมดอายุ **8 ธันวาคม 2569 19:54 ICT**.
+- ดาวน์โหลด ZIP ทั้งชุดและแตกทุก payload slice ไว้โฟลเดอร์เดียวกันก่อนเรียก Setup; ห้ามคัดลอกเฉพาะ Setup.exe.
+
+### Independent Core #2083 — PR merge snapshot
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46646670576) — SUCCESS.
+- Windows **1,233 passed / 1 skipped**; Ubuntu **1,231 passed / 3 skipped**; compileall ผ่านทั้งสองระบบ.
+
+### Native CLI Smoke #716 — classified Hosted Runner diagnostic only
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46646670600) — workflow SUCCESS ในฐานะ diagnostic บน synthetic RGB และ RGBA/ICC/300-DPI เท่านั้น.
+- Real-CUGAN และ Anime4KCPP สร้าง native synthetic 2x outputs ที่ตรวจขนาด/metadata ได้; NVIDIA adapter use ยังไม่ยืนยัน.
+- Real-ESRGAN ถูก block ด้วย `vkCreateInstance failed -9`; Waifu2x พบ Vulkan initialization failure ร่วมกับ exit `0xC0000005`.
+- `nvidia_dxgi_adapter_not_present`; actual adapter verification **0/4**; `real_inference_verified=false`; runtime VRAM guard **ไม่ผ่าน/ไม่มีหลักฐาน**; `quality_improvement_verified=false`. Workflow SUCCESS หมายถึงจัดประเภท Hosted Runner limitation ได้ ไม่ใช่ 4-engine GPU acceptance หรือ shop-PC result.
+
+### Official Archive Audit #538 — provenance only
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46646670582) — all four official Windows archives downloaded/audited; source-license documents retrieved and hashed; isolated transactional provisioning created a manifest containing all four engines.
+- Real-ESRGAN v0.2.5.0 SHA256 `abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d` (observed CI pin; no publisher digest).
+- Waifu2x 20250915 SHA256 `7425be94b94e4c8f37a1e433ac0e0100c43790e2c37418f4b65d8235adfbdc87` (publisher digest).
+- Real-CUGAN 20220728 SHA256 `c6e08d46c11704b1e3a1ada9ddd591cb5005f52f132136c8633ba25def400e01` (observed CI pin; no publisher digest).
+- Anime4KCPP v3.2.0 SHA256 `82897b0f03ddb88ab3d1affb745baf99506cfe3ceffaeaf73796c6dea4077f19` (publisher digest).
+- `all_archives_match_release_or_recorded_hash=true` and `all_license_documents_retrieved=true`; however `all_upstream_digests_pinned=false`, `model_weights_and_license_certified=false` and `license_redistribution_approved=false` remain explicit. Source-code license retrieval does not certify every model weight or grant redistribution permission.
+
+### Source review — consent, fusion, packaging and large images
+- Inno Setup AI task remains unchecked by default. If skipped, the app offers one first-launch Yes/No prompt with default No; downloads start only after explicit Yes. If installer provisioning completes, the verified manifest suppresses the app prompt. No per-engine selection buttons are introduced; a verified manifest enables automatic coordinated use on eligible V2.1.1 jobs.
+- `NiyomsilV2ArmCore.spec` explicitly includes the bridge, auto-setup, setup CLI, official provisioner, manifest, fusion, tiled inference, GPU binding and telemetry modules. Candidate #1206 exercised the packaged provisioning route and verified the resulting manifest.
+- Fusion source uses primary detail weights Real-ESRGAN 0.37, Waifu2x 0.28 and Real-CUGAN 0.35; Anime4KCPP contributes a conditional 0.06 detail term only when it agrees with primary edge consensus. All four candidates are mandatory; leave-one-engine-out final RGB comparison must prove each engine changed at least one output pixel after gating/clipping/rounding. Output remains experimental QA and `quality_certified=false`.
+- The >18 MP path is disk-backed: libvips creates a private half-target seed/reference; native inference uses 512-pixel tiles with 32-pixel overlap, checks adjacent predictions for seam disagreement, copies RGBA alpha from V2, and supports cancellation/disk-space preflight. The native binaries remain fixed at one 2x pass on the half-target seed; this can reach requested 4x/8x target geometry but is not native multi-pass 4x/8x inference. Multipage TIFF, CMYK, unsupported bit depths, and streamed limits outside policy remain V2-only.
+- These are source and synthetic/frozen regression contracts. No sustained >18 MP native GPU run, 6 GB VRAM peak, cancellation under live GPU load, or print-quality A/B has been accepted.
+
+### Build warnings and remaining acceptance gates
+- Candidate build succeeded with non-fatal PyInstaller warnings for driver-provided `nvcuda.dll`, optional `tbb12.dll`, `pycparser.lextab/yacctab`, `scipy.special._cdflib`, and optional Torch testing modules. Do not bundle driver/optional DLLs by guess; inspect only if a reproducible shop-PC runtime error requires them.
+- Next acceptance: install this exact Candidate #1206 on Windows 11 GTX 1660 Ti; verify native Vulkan physical-device index and `deviceLUID = DXGI AdapterLuid`, NCNN `-g`, Anime4KCPP `-p/-d`, live PID-to-adapter/GPU Engine activity, and VRAM samples for all four engines; then run >18 MP/4x target/cancellation tests and private 12-category A/B against accepted V2.
+- V2 remains the accepted master. No V1/V2 Stable changes, merge/release, customer-image upload, native binary/weight commit, or quality-superiority claim.
