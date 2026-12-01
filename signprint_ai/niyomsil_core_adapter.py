@@ -114,8 +114,17 @@ def _four_engine_face_guard(
     preserve the entire V2 raster
     instead of guessing where a restored face was pasted.
     """
-    if not isinstance(face_info, dict) or not face_info.get("applied"):
+    if not isinstance(face_info, dict):
+        # Missing face state is ambiguous at this optional boundary.
+        return (), True
+    if not face_info.get("enabled"):
+        # The operator did not request the V2/GFPGAN face stage.
         return (), False
+    if not face_info.get("applied"):
+        # Face Protect was requested but did not complete (no detection,
+        # unavailable model, or a skipped pass). Do not let auxiliary engines
+        # modify an unverified face area: retain the entire accepted V2 raster.
+        return (), True
 
     try:
         from .face_module.detection import FaceDetector, map_regions
