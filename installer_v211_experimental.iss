@@ -4,6 +4,9 @@
 #endif
 #define MyAppPublisher "NiyomSilp Design"
 #define MyAppExeName "NiyomsilAIEnhancer.exe"
+#ifndef CandidateSourceSha
+  #define CandidateSourceSha "UNSET"
+#endif
 
 [Setup]
 AppId={{4B6A2C18-0F95-47EE-A6B8-0F2DD7B0CE11}
@@ -40,6 +43,8 @@ Root: HKCU64; Subkey: "Software\NiyomSilp\V211Experimental"; ValueType: string; 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+Name: "{group}\\Run local GPU diagnostic"; Filename: "{sys}\\WindowsPowerShell\\v1.0\\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\\Run-V211-ShopGPU-Diagnostic.ps1"" -ExpectedCandidateSha ""{#CandidateSourceSha}"""; WorkingDir: "{app}"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
