@@ -948,3 +948,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Run-V211-ShopGPU-Dia
 - This local script does not start/register a GitHub Runner and does not upload its JSON. Attach only `shop_gpu_diagnostic.json` to the private project conversation for review.
 - The separate manual GitHub evidence workflow still requires explicit `confirm_shop_gpu=yes` and the exact installed source SHA. This change does not authorize a self-hosted workflow run.
 - This candidate-identity/preflight correction does not change inference, fusion, V1/V2 Stable, GFPGAN, or model weights.
+
+
+## 1 ธันวาคม 2569 — Candidate #1189 สำหรับ Shop GPU Diagnostic
+
+### Candidate ที่ต้องติดตั้ง
+- Source commit: `e5acc694f07fd7c87bb9cfd8ab59b877fa9ac245`
+- Windows Candidate #1189: [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514131012), ทั้งสอง Job ผ่าน
+- Artifact ID: `15427581095`; [ดาวน์โหลด Candidate #1189](https://github.com/niyomse-collab/niyom/actions/runs/46514131012/artifacts/15427581095)
+- Installer SHA256: `27774fcc927ba02574e6774dcfa6898f178e751bea398b83e3d41da0b69c4d26`
+- Artifact ZIP SHA256: `d99a69a12d5dac7bd70ab87486c980a2728e5e16c83f37f3e437e2f472177aef`
+- Artifact หมดอายุ **8 ธันวาคม 2569 04:47 ICT**.
+
+### ขั้นตอนบนเครื่องร้าน
+1. ติดตั้ง Candidate #1189 และตรวจ `Source commit:` ในไฟล์ติดตั้ง `BUILD_PROOF.txt` ให้ตรงกับ SHA ด้านบน
+2. เลือกยินยอมติดตั้ง AI ทั้งสี่จากต้นทางทางการ และรอจน Manifest ใน LOCALAPPDATA ผ่านการตรวจ SHA256 ครบทุก Engine
+3. เปิด PowerShell ด้วยบัญชี Windows เดียวกับที่ติดตั้งและ provision โมเดล แล้วรันจาก checkout ของ branch นี้:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\Run-V211-ShopGPU-Diagnostic.ps1 -ExpectedCandidateSha e5acc694f07fd7c87bb9cfd8ab59b877fa9ac245
+```
+
+4. เก็บเฉพาะ `shop_gpu_diagnostic.json` ไว้ตรวจสอบ ห้ามแนบภาพลูกค้า, model weights หรือ native binaries
+
+สคริปต์จะตรวจ Installed Candidate, BUILD_PROOF, Manifest และ output directory ใหม่ก่อนเรียก Diagnostic จาก Frozen EXE; ถ้า Candidate SHA ไม่ตรงหรือ Manifest ไม่ครบจะหยุดก่อนเรียก Engine. การทดสอบใช้เฉพาะภาพ synthetic RGB และ RGBA/ICC/300-DPI ที่สร้างใหม่ ไม่อ่านภาพลูกค้า ไม่ดาวน์โหลดโมเดล ไม่อัปโหลดภาพ และปิดการเก็บ intermediate candidate images.
+
+### วิธีอ่านผล
+- ต้องมี native CLI output ผ่านครบ 4/4 สำหรับทั้ง RGB และ RGBA/ICC/300-DPI cases
+- ต้องยืนยัน per-process PID/adapter evidence และ DXGI LUID ตรงกับ GTX 1660 Ti สำหรับทุก Engine
+- ต้องผ่าน VRAM budget guard และ end-to-end bridge/fusion runtime checks
+- `shop_gpu_acceptance_passed=true` หมายถึงผ่าน synthetic runtime/device/VRAM gates เท่านั้น ไม่ใช่ visual-quality หรือ print-quality certification
+
+### ข้อควรระวังเรื่อง Driver 451.67
+Driver 451.67 ต่ำกว่า CUDA 12.x minor-compatibility floor 528.33 สำหรับ PyTorch `2.11.0+cu128`; HAT/PyTorch CUDA path จึงอาจใช้ไม่ได้หรือจำเป็นต้องตรวจแยก. คำเตือนนี้ไม่ปิด NCNN/Vulkan eligibility ของ Real-ESRGAN, Waifu2x และ Real-CUGAN; ต้องตรวจ Vulkan loader, physical-device index, VkDevice LUID เทียบ DXGI Adapter LUID และ live process telemetry จริง. ห้ามใช้เพียงชื่อ GPU หรือ prelaunch selection เป็นหลักฐานว่า Process ใช้ GTX 1660 Ti.
+
+### Hosted Runner diagnostic ล่าสุด
+Native CLI Smoke #698 [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514130990) รัน Official Binaries กับ Synthetic Inputs: Real-CUGAN/Anime4KCPP ผ่าน output 2x; Real-ESRGAN/Waifu2x ถูก block ที่ Vulkan initialization บน Hosted Runner. Adapter verification 0/4 และ VRAM samples 0. ผลนี้ไม่ใช่ Shop GPU result และไม่หักล้างผลทดสอบที่เจ้าของเคยทำบน Windows 11 GTX 1660 Ti.
+
+การเรียก Shop Evidence Workflow ผ่าน GitHub ยังต้องอยู่ภายใต้ explicit consent และ exact Candidate SHA; อย่าใช้ workflow provision แบบ latest-release บน default branch แทนชุด pinned versions ของ V2.1.1.
