@@ -10,7 +10,15 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile(
     $sourcePath, [ref]$tokens, [ref]$parseErrors
 )
 if ($parseErrors.Count -gt 0) {
-    throw "build_windows.ps1 has PowerShell parse errors."
+    foreach ($parseError in $parseErrors) {
+        Write-Error (
+            "build_windows.ps1 parse error at line {0}, column {1}: {2}" -f
+            $parseError.Extent.StartLineNumber,
+            $parseError.Extent.StartColumnNumber,
+            $parseError.Message
+        )
+    }
+    throw "build_windows.ps1 has PowerShell parse errors; see the exact parser diagnostics above."
 }
 $functionAst = $ast.Find({
     param($node)
