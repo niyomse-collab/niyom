@@ -44,7 +44,7 @@ Root: HKCU64; Subkey: "Software\NiyomSilp\V211Experimental"; ValueType: string; 
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
-Name: "{group}\\Run local GPU diagnostic"; Filename: "{sys}\\WindowsPowerShell\\v1.0\\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\\Run-V211-ShopGPU-Diagnostic.ps1"" -ExpectedCandidateSha ""{#CandidateSourceSha}"""; WorkingDir: "{app}"
+Name: "{group}\Run local GPU diagnostic"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Run-V211-ShopGPU-Diagnostic.ps1"" -ExpectedCandidateSha ""{#CandidateSourceSha}"""; WorkingDir: "{app}"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
