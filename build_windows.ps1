@@ -275,7 +275,260 @@ if ($experimentalV211) {
     }
     Copy-Item -LiteralPath $shopDiagnosticSource -Destination $shopDiagnosticPackaged -Force
     $shopDiagnosticHash = (Get-FileHash -LiteralPath $shopDiagnosticPackaged -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($shopDiagnosticHash -notmatch '^[0-9a-f]{64}if (-not (Test-Path $packedModel)) {
+    if ($shopDiagnosticHash -notmatch '^[0-9a-f]{64}    throw "RealESRGAN_x4plus.pth was not packaged."
+}
+if (-not (Test-Path $packedGfpgan)) {
+    throw "GFPGANv1.4.pth was not packaged."
+}
+if (-not (Test-Path $packedRetina)) {
+    throw "RetinaFace detector model was not packaged."
+}
+
+$packedHash = (Get-FileHash -Algorithm SHA256 $packedModel).Hash.ToLower()
+if ($packedHash -ne $expectedModelHash) {
+    throw "Packaged RealESRGAN model hash mismatch: $packedHash"
+}
+$packedGfpganHash = (Get-FileHash -Algorithm SHA256 $packedGfpgan).Hash.ToLower()
+if ($packedGfpganHash -ne $expectedGfpganHash) {
+    throw "Packaged GFPGAN model hash mismatch: $packedGfpganHash"
+}
+$packedRetinaHash = (Get-FileHash -Algorithm SHA256 $packedRetina).Hash.ToLower()
+if ($packedRetinaHash -ne $expectedRetinaHash) {
+    throw "Packaged RetinaFace model hash mismatch: $packedRetinaHash"
+}
+
+@"
+NIYOMSIL DESIGN $Channel - VERIFIED INSTALLER BUILD PROOF
+Version: $Version
+Source commit: $sourceCommit
+
+UI:
+- signprint_ai/app_v2.py
+- Black/Red NiyomSilp Design $Channel interface
+
+AI processing core:
+- signprint_ai/independent_core.py
+- signprint_ai/arm_core_adapter.py
+
+ARM model:
+- RealESRGAN_x4plus.pth
+- SHA256: $expectedModelHash
+
+Optional Face Protect models:
+- GFPGANv1.4.pth
+- SHA256: $expectedGfpganHash
+- detection_Resnet50_Final.pth
+- SHA256: $expectedRetinaHash
+
+Runtime:
+- PyTorch 2.11.0 + CUDA 12.8 wheels
+- TorchVision 0.26.0
+- CUDA preferred automatically on supported NVIDIA GPU
+- FP32 on the tested ARM path
+
+Important:
+- NCNN backend is NOT used by this build.
+- No fallback to Lanczos replaces the ARM AI engine.
+- No extra denoise / contrast / sharpen filter is applied after ARM AI processing.
+- Face Protection is OPTIONAL and defaults OFF.
+- Model settings and pass order preserve the legacy compatibility contract.
+- Shop-approved V1.0.7 quality is the baseline; GPU pixel parity is not independently certified.
+- Third-party model names and credits are preserved in the bundled notices.
+- AUTO / CPU / detected GPU selection is stored in each queued job.
+- Preview zoom, 1:1, Fit and synchronized mouse pan are enabled.
+- When enabled, GFPGAN/RetinaFace runs only as a post-ARM face layer.
+- If Face Protect fails, the ARM result is preserved.
+- CMYK/ICC conversion is export-only.
+"@ | Set-Content ".\dist\NiyomsilAIEnhancer\$proofName" -Encoding utf8
+
+if ($experimentalV211) {
+    Add-Content -LiteralPath ".\\dist\\NiyomsilAIEnhancer\\$proofName" -Value "Shop GPU diagnostic script SHA256: $shopDiagnosticHash" -Encoding ascii
+}
+
+Get-Item $exe | Format-List FullName,Length
+Get-Item $packedModel | Format-List FullName,Length
+Get-Item $packedGfpgan | Format-List FullName,Length
+Get-Item $packedRetina | Format-List FullName,Length
+Write-Host "ARM CORE MODEL VERIFIED: $packedHash"
+Write-Host "FACE MODELS VERIFIED: $packedGfpganHash / $packedRetinaHash"
+
+if (-not $SkipInstaller) {
+    $isccCandidates = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    )
+    $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) {
+        throw "Inno Setup 6 was not found."
+    }
+
+    Write-Host "Building Windows installer..."
+    if ($experimentalV211) {
+        & $iscc "/DMyAppVersion=$Version" "/DCandidateSourceSha=$sourceCommit" $installerScript
+    } elseif ($Channel -eq "v2") {
+        & $iscc "/DMyAppVersion=$Version" $installerScript
+    } else {
+        & $iscc $installerScript
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+    }
+
+    $installer = ".\release\$installerName"
+    if (-not (Test-Path $installer)) {
+        throw "Installer compile reported success but the expected EXE is missing."
+    }
+
+    $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
+    "$installerHash  $installerName" |
+        Set-Content ".\release\$installerName.sha256.txt" -Encoding ascii
+
+    if ($Channel -eq "v2") {
+        Get-ChildItem ".\release\$installerPrefix*" -File |
+            Where-Object { $_.Extension -in ".exe", ".bin" } |
+            ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" } |
+            Set-Content ".\release\SHA256SUMS.txt" -Encoding ascii
+    }
+
+    Get-Item $installer | Format-List FullName,Length
+    Write-Host "Installer SHA256: $installerHash"
+}
+
+Write-Host "NIYOMSIL DESIGN $Channel BUILD COMPLETE"
+) {
+        throw "V2.1.1 shop GPU diagnostic SHA256 is invalid."
+    }
+    Write-Host "SHOP GPU DIAGNOSTIC PACKAGED: $shopDiagnosticHash"
+}
+
+if (-not (Test-Path $packedModel)) {
+    throw "RealESRGAN_x4plus.pth was not packaged."
+}
+if (-not (Test-Path $packedGfpgan)) {
+    throw "GFPGANv1.4.pth was not packaged."
+}
+if (-not (Test-Path $packedRetina)) {
+    throw "RetinaFace detector model was not packaged."
+}
+
+$packedHash = (Get-FileHash -Algorithm SHA256 $packedModel).Hash.ToLower()
+if ($packedHash -ne $expectedModelHash) {
+    throw "Packaged RealESRGAN model hash mismatch: $packedHash"
+}
+$packedGfpganHash = (Get-FileHash -Algorithm SHA256 $packedGfpgan).Hash.ToLower()
+if ($packedGfpganHash -ne $expectedGfpganHash) {
+    throw "Packaged GFPGAN model hash mismatch: $packedGfpganHash"
+}
+$packedRetinaHash = (Get-FileHash -Algorithm SHA256 $packedRetina).Hash.ToLower()
+if ($packedRetinaHash -ne $expectedRetinaHash) {
+    throw "Packaged RetinaFace model hash mismatch: $packedRetinaHash"
+}
+
+@"
+NIYOMSIL DESIGN $Channel - VERIFIED INSTALLER BUILD PROOF
+Version: $Version
+Source commit: $sourceCommit
+
+UI:
+- signprint_ai/app_v2.py
+- Black/Red NiyomSilp Design $Channel interface
+
+AI processing core:
+- signprint_ai/independent_core.py
+- signprint_ai/arm_core_adapter.py
+
+ARM model:
+- RealESRGAN_x4plus.pth
+- SHA256: $expectedModelHash
+
+Optional Face Protect models:
+- GFPGANv1.4.pth
+- SHA256: $expectedGfpganHash
+- detection_Resnet50_Final.pth
+- SHA256: $expectedRetinaHash
+
+Runtime:
+- PyTorch 2.11.0 + CUDA 12.8 wheels
+- TorchVision 0.26.0
+- CUDA preferred automatically on supported NVIDIA GPU
+- FP32 on the tested ARM path
+
+Important:
+- NCNN backend is NOT used by this build.
+- No fallback to Lanczos replaces the ARM AI engine.
+- No extra denoise / contrast / sharpen filter is applied after ARM AI processing.
+- Face Protection is OPTIONAL and defaults OFF.
+- Model settings and pass order preserve the legacy compatibility contract.
+- Shop-approved V1.0.7 quality is the baseline; GPU pixel parity is not independently certified.
+- Third-party model names and credits are preserved in the bundled notices.
+- AUTO / CPU / detected GPU selection is stored in each queued job.
+- Preview zoom, 1:1, Fit and synchronized mouse pan are enabled.
+- When enabled, GFPGAN/RetinaFace runs only as a post-ARM face layer.
+- If Face Protect fails, the ARM result is preserved.
+- CMYK/ICC conversion is export-only.
+"@ | Set-Content ".\dist\NiyomsilAIEnhancer\$proofName" -Encoding utf8
+
+if ($experimentalV211) {
+    Add-Content -LiteralPath ".\\dist\\NiyomsilAIEnhancer\\$proofName" -Value "Shop GPU diagnostic script SHA256: $shopDiagnosticHash" -Encoding ascii
+}
+
+Get-Item $exe | Format-List FullName,Length
+Get-Item $packedModel | Format-List FullName,Length
+Get-Item $packedGfpgan | Format-List FullName,Length
+Get-Item $packedRetina | Format-List FullName,Length
+Write-Host "ARM CORE MODEL VERIFIED: $packedHash"
+Write-Host "FACE MODELS VERIFIED: $packedGfpganHash / $packedRetinaHash"
+
+if (-not $SkipInstaller) {
+    $isccCandidates = @(
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+    )
+    $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) {
+        throw "Inno Setup 6 was not found."
+    }
+
+    Write-Host "Building Windows installer..."
+    if ($experimentalV211) {
+        & $iscc "/DMyAppVersion=$Version" "/DCandidateSourceSha=$sourceCommit" $installerScript
+    } elseif ($Channel -eq "v2") {
+        & $iscc "/DMyAppVersion=$Version" $installerScript
+    } else {
+        & $iscc $installerScript
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Inno Setup compilation failed with exit code $LASTEXITCODE"
+    }
+
+    $installer = ".\release\$installerName"
+    if (-not (Test-Path $installer)) {
+        throw "Installer compile reported success but the expected EXE is missing."
+    }
+
+    $installerHash = (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower()
+    "$installerHash  $installerName" |
+        Set-Content ".\release\$installerName.sha256.txt" -Encoding ascii
+
+    if ($Channel -eq "v2") {
+        Get-ChildItem ".\release\$installerPrefix*" -File |
+            Where-Object { $_.Extension -in ".exe", ".bin" } |
+            ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" } |
+            Set-Content ".\release\SHA256SUMS.txt" -Encoding ascii
+    }
+
+    Get-Item $installer | Format-List FullName,Length
+    Write-Host "Installer SHA256: $installerHash"
+}
+
+Write-Host "NIYOMSIL DESIGN $Channel BUILD COMPLETE"
+) {
+        throw "V2.1.1 shop GPU diagnostic SHA256 is invalid."
+    }
+    Write-Host "SHOP GPU DIAGNOSTIC PACKAGED: $shopDiagnosticHash"
+}
+
+if (-not (Test-Path $packedModel)) {
     throw "RealESRGAN_x4plus.pth was not packaged."
 }
 if (-not (Test-Path $packedGfpgan)) {
