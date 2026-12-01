@@ -2228,3 +2228,59 @@ PR #20 ยังคงปิด optional HAT Assist route ที่มีใน 
 - The shop evidence workflow in this branch has a push path plus an explicit consent marker; its `workflow_dispatch` definition is not yet on the default branch. The separate default-branch `provision-four-ai-engines.yml` is not a substitute: it selects latest releases rather than the required pinned package versions, so it was not used.
 - Still unverified: all-four live GPU process binding, 6 GB VRAM peak/stress, sustained >18 MP tiled native inference, cancellation under GPU load, 4x/other scale A/B, all 12 visual categories, Photoshop/MainTop/RIP and physical print quality.
 - V2 remains the accepted master. No claim that V2.1.1 is visually superior to V2.
+
+
+## 1 ธันวาคม 2569 19:26 ICT — exact PR #20 HEAD 5861b5c / Candidate #1205
+
+### ขอบเขตและสถานะ PR
+- ตรวจ metadata ล่าสุด: PR #20 ยังคง OPEN / DRAFT / UNMERGED, branch `work/v211-four-engine-v2-bridge-20261103`, HEAD `5861b5c40e1288c8bce4064a7b89627ae0256d06`.
+- PR #20 base branch `feature/v2.1.1-super-ai`, base SHA `288dd8501c230a118d9a7e60d2522a2cc7411bcc`; SHA นี้ตรงกับ HEAD ของ PR #18 ซึ่งยัง OPEN / DRAFT / UNMERGED.
+- PR #20 มี 92 changed paths. ตรวจ changed-file list แล้วไม่พบ protected face/GFPGAN paths, V1/Stable paths, EXE/DLL/archive/model-weight/checkpoint หรือ customer-image files. PR #20 จึงสืบทอด protected V2/GFPGAN baseline จาก PR #18 โดยไม่เปลี่ยนไฟล์เหล่านั้น.
+- ไม่มี merge/release และ V2 ยังคงเป็น accepted master.
+
+### Exact-head Windows Candidate #1205
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46607084865) — SUCCESS ทั้ง `bridge-tests` และ `windows-v2-candidate`, checkout exact branch HEAD `5861b5c`.
+- Bridge/Fusion/coordination **551 passed**; privacy/provisioning/hash **79 passed**; รวม Candidate-specific tests **630 passed**.
+- Frozen checks ผ่าน: build V2-based experimental installer; synthetic Inno Setup consent/uninstall lifecycle; packaged V2 import smoke; single-page BigTIFF/streamed libvips dispatch; packaged provisioning dispatch; ดาวน์โหลดและตรวจ SHA256 Official Archives ทั้งสี่ แล้วเรียก frozen provisioning executable ใน isolated LOCALAPPDATA profile; ตรวจ final four-engine manifest/completion state; isolated cache cleanup; diagnostic dispatch; exact candidate launcher/BUILD_PROOF binding; installer-slice SHA256; upload artifact โดยไม่ publish Release.
+- ผลนี้รับรอง frozen packaging/provisioning ใน isolated CI เท่านั้น ไม่รับรอง shop installation, native GPU inference หรือ visual quality.
+
+### Artifact ของ Candidate #1205
+- Artifact ID **15469191762**, ขนาด **2,586,004,512 bytes**.
+- Artifact ZIP SHA256: `7b262bebc9cd915cdd3783aff2ce45b51f3b19fb86784a8b9197c45acb485613`.
+- Installer SHA256: `dbc4a7085c64e64e7bdb218912109cf19b3be223178ce3a1d4d545c20acfbc48`.
+- [ดาวน์โหลด Experimental Artifact](https://github.com/niyomse-collab/niyom/actions/runs/46607084865/artifacts/15469191762); หมดอายุ **8 ธันวาคม 2569 16:02 ICT**.
+- ต้องดาวน์โหลด ZIP ทั้งชุดและแตกทุกไฟล์ไว้โฟลเดอร์เดียวกันก่อนเรียก Setup; อย่าคัดลอกเฉพาะ Setup.exe เพราะ installer ใช้ disk-spanned payload slices.
+
+### Independent Core #2081 — PR merge snapshot
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46607084869) — SUCCESS; log ยืนยัน checkout synthetic PR merge commit `60ff55db907a0133d48c38c5a54d5ab136072ebe`, ซึ่ง merge PR #20 HEAD `5861b5c` เข้ากับ base `288dd850`.
+- Windows **1,233 passed / 1 skipped**; Ubuntu **1,231 passed / 3 skipped**; pytest และ compileall ผ่านทั้งสองระบบ.
+- นี่คือ regression evidence ของ PR merge snapshot ไม่ใช่การ checkout raw branch SHA.
+
+### Official Archive Audit #537 — PR merge snapshot
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46607084948) — SUCCESS บน merge snapshot `60ff55d`.
+- Official Archive Audit **32 passed**; transactional provisioning tests **16 passed**; official source-license documents ถูกดึงและ hash แล้ว; manifest ใน ephemeral QA storage ตรวจครบสี่ engine.
+- Real-ESRGAN v0.2.5.0 และ Real-CUGAN 20220728 ยังใช้ observed CI SHA256 pins เพราะ upstream ไม่ได้เผยแพร่ archive digest; Waifu2x 20250915 และ Anime4KCPP v3.2.0 ใช้ publisher digests.
+- `model_weights_and_license_certified=false` และ `license_redistribution_approved=false` ยังคงเป็นสถานะบังคับ. Source-code license audit ไม่ใช่การรับรองสิทธิของทุก model weight หรือสิทธิแจกจ่าย.
+
+### Native CLI Smoke #715 — classified Hosted Runner diagnostic
+- [GitHub Actions](https://github.com/niyomse-collab/niyom/actions/runs/46607084851) — workflow SUCCESS ในฐานะ classified diagnostic บน merge snapshot `60ff55d`; synthetic RGB และ RGBA/ICC/300-DPI เท่านั้น.
+- Real-CUGAN และ Anime4KCPP สร้างและตรวจ synthetic 2x output ได้. Real-ESRGAN ถูก block ที่ `vkCreateInstance failed -9`; Waifu2x พบ Vulkan initialization failure ร่วมกับ exit `0xC0000005`.
+- Hosted Runner ไม่มี NVIDIA DXGI adapter: `nvidia_dxgi_adapter_not_present`; per-process adapter verification **0/4**; VRAM samples **0**; runtime VRAM guard ไม่ได้เปิด; `real_inference_verified=false`; `quality_improvement_verified=false`.
+- Workflow SUCCESS หมายถึงจำแนกข้อจำกัด Hosted Runner ได้ ไม่ใช่ four-engine GPU acceptance และไม่ใช่ผลทดสอบ GTX 1660 Ti ของร้าน.
+
+### Source review — GPU binding และ fail-closed gates
+- ตรวจ source ของ `tools/v211_gpu_device_binding.py`, `tools/v211_gpu_process_telemetry.py`, `tools/v211_shop_gpu_diagnostic.py`, `tools/v211_four_engine_run.py` และ `signprint_ai/v211_four_engine_bridge.py` ที่ HEAD นี้.
+- Production bridge สร้าง ephemeral runtime-bound manifest ต่อ job โดยไม่แก้ installed manifest: NCNN/Vulkan ทั้งสามตัวได้รับ physical-device index ผ่าน `-g`; Anime4KCPP ได้ processor/device ผ่าน `-p/-d`.
+- Vulkan physical-device index ต้องมาจาก native Vulkan inventory; `VkPhysicalDeviceIDProperties.deviceLUID` ต้องตรงกับ DXGI `AdapterLuid`, vendor/device IDs และ node mask ต้องสอดคล้อง. ชื่อ GPU อย่างเดียวไม่เพียงพอ; missing/ambiguous LUID หรือ adapter ทำให้ fail closed.
+- Prelaunch binding ตรวจ NVIDIA-SMI และต้องมี free VRAM อย่างน้อย 2,048 MiB. ระหว่าง native process มี NVML PID / WDDM GPU Engine telemetry และ runtime whole-device VRAM guard ที่กำหนด budget 6,144 MiB พร้อม reserve 512 MiB. การเลือก adapter ก่อน launch ไม่ใช่หลักฐานว่า process ใช้ GPU จริง; ต้องได้ PID/adapter runtime evidence ของทุก engine ก่อนปล่อย fusion QA.
+- Static source review นี้ยืนยัน wiring/guard contracts เท่านั้น; ยังไม่มี live LUID, PID-to-GPU, VRAM peak หรือ GPU execution evidence จากเครื่องร้าน.
+
+### Build warnings และการจัดการ
+- Candidate build ผ่าน แต่ PyInstaller บันทึก non-fatal warnings: optional `expecttest`, `pycparser.lextab`, `pycparser.yacctab`, `scipy.special._cdflib`, driver-provided `nvcuda.dll` และ optional Numba `tbb12.dll` ไม่พบใน Hosted Runner.
+- ไม่ bundle `nvcuda.dll` หรือ `tbb12.dll` โดยคาดเดา: ตัวแรกเป็นส่วนของ NVIDIA driver; ตัวหลังเป็น optional Numba TBB dependency. ให้ตรวจ runtime relevance บนเครื่องร้านหากมี missing-library error ที่ทำซ้ำได้ แทนการเพิ่ม DLL ที่ยังไม่ตรวจ provenance.
+
+### Acceptance gates ที่ยังเปิดอยู่
+- ติดตั้ง Candidate #1205 บน Windows 11 GTX 1660 Ti และรัน local GPU diagnostic ที่ผูกกับ Source SHA `5861b5c40e1288c8bce4064a7b89627ae0256d06`.
+- ยืนยัน Vulkan index, Vulkan deviceLUID = DXGI AdapterLuid, NCNN `-g`, Anime4KCPP `-p/-d`, live PID-to-adapter/GPU Engine activity และ VRAM telemetry ครบ 4/4.
+- ยังไม่รับรอง sustained native inference >18 MP, VRAM peak ภายใต้ 6 GiB, cancellation ขณะ GPU load, A/B ภาพจริง 12 หมวด, Photoshop/MainTop/RIP หรือ physical print quality.
+- V2 remains accepted master. No V1/V2 Stable change, merge/release, customer-image upload, binary/weight commit, or quality-superiority claim.
