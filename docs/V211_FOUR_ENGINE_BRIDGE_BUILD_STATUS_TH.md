@@ -2186,3 +2186,45 @@ PR #20 ยังคงปิด optional HAT Assist route ที่มีใน 
 - อัปเดต report note และเอกสาร QA ปัจจุบันให้ใช้เกณฑ์เดียวกัน. บันทึก Candidate เก่าที่ลงวันที่ 13 พ.ย. คงไว้เป็น historical snapshots และถูก superseded สำหรับการตรวจ Driver ปัจจุบัน.
 - Source change อยู่เฉพาะ Draft PR #20; ไม่แก้ V1, accepted V2 Stable, GFPGAN หรือ Native Vulkan eligibility. ยังไม่เรียก self-hosted shop runner และไม่อ้างว่า CUDA Runtime/Native GPU inference ผ่าน.
 - Official source: [NVIDIA CUDA 12.8.1 Release Notes, Tables 2 and 3](https://docs.nvidia.com/cuda/archive/12.8.1/cuda-toolkit-release-notes/index.html).
+
+
+## 1 ธันวาคม 2569 11:09 ICT — exact PR #20 HEAD e5acc694 / Candidate #1189
+
+### ขอบเขตและ V2/GFPGAN
+- Branch: `work/v211-four-engine-v2-bridge-20261103`; Candidate #1189 artifact records exact source SHA `e5acc694f07fd7c87bb9cfd8ab59b877fa9ac245`.
+- PR #20 remains Draft/unmerged and is still based on PR #18 revision `288dd8501c230a118d9a7e60d2522a2cc7411bcc`.
+- Direct Git Blob SHA comparison against that exact base confirms **9/9 protected paths byte-identical**: face workflow, face-module package, face protection, detection, selection, large-face handling, face contract, and both face-contract/large-face regression tests.
+- No V1/V2 Stable changes, no merge/release, and no native binary, model weight or customer image committed.
+
+### Exact-head CI
+- Windows Candidate **#1189**: [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514131012) — both `bridge-tests` and `windows-v2-candidate` SUCCESS.
+  - Bridge/Fusion/coordination: **544 passed**.
+  - Privacy/provisioning/hash: **79 passed**.
+  - Total candidate-specific tests: **623 passed**.
+  - Frozen checks passed: V2 packaged imports; Inno Setup consent/uninstall lifecycle fixture; single-page BigTIFF/streamed libvips dispatch; packaged provisioning dispatch; actual download/hash/provision of all four official Windows archives through the frozen executable in an isolated profile; final four-engine manifest verification; isolated cache cleanup; diagnostic dispatch; shop-script syntax/preflight; BUILD_PROOF source SHA; and every installer-slice SHA256.
+- Independent Core **#2045**: [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514131008) — Windows **1,226 passed / 1 skipped**; Ubuntu **1,224 passed / 3 skipped**; compileall passed on both.
+- These are CI/frozen-package results. They do not certify the shop PC's GPU inference, VRAM peak or image quality.
+
+### Candidate artifact
+- Artifact ID **15427581095**, size **2,586,078,397 bytes**.
+- Artifact ZIP SHA256: `d99a69a12d5dac7bd70ab87486c980a2728e5e16c83f37f3e437e2f472177aef`.
+- Installer SHA256: `27774fcc927ba02574e6774dcfa6898f178e751bea398b83e3d41da0b69c4d26`.
+- [Download Candidate #1189](https://github.com/niyomse-collab/niyom/actions/runs/46514131012/artifacts/15427581095); expires **8 ธันวาคม 2569 04:47 ICT**.
+- The 2.586 GB figure is the complete Actions artifact bundle, not the standalone Setup.exe size.
+
+### Official archive audit and native CLI diagnostic
+- Official Archive Audit **#521**: [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514131105) — all four official archives audited; archive hashes matched publisher digest or recorded CI pin; all upstream source-license documents retrieved and hashed; transactional provisioning created a four-engine manifest in ephemeral QA storage.
+- Real-ESRGAN and Real-CUGAN still use observed CI archive pins because their upstream releases do not publish archive digests. Waifu2x and Anime4KCPP have publisher digests. `model_weights_and_license_certified=false` and `license_redistribution_approved=false` remain explicit; source-code license retrieval does not certify every model weight.
+- Native CLI Smoke **#698**: [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514130990) — actual official binaries ran on synthetic RGB and RGBA/ICC/300-DPI inputs. Real-CUGAN and Anime4KCPP produced validated synthetic 2x outputs. Real-ESRGAN failed at hosted-runner Vulkan initialization (`vkCreateInstance failed -9`); Waifu2x had the same Vulkan failure plus `0xC0000005`.
+- Evidence: `completed_engine_count=2`; NVIDIA DXGI adapter absent; physical adapter verification **0/4**; VRAM sample count **0**; runtime VRAM guard not enabled; `real_inference_verified=false`; `quality_improvement_verified=false`. The workflow SUCCESS classifies the expected hosted-runner limitation; it is not a four-engine GPU pass.
+
+### Driver interpretation
+- The shared CUDA compatibility hint classifies Driver **451.67** below the CUDA 12.x minor-compatibility floor **528.33** for the packaged PyTorch `2.11.0+cu128` path. This may affect PyTorch CUDA/HAT workloads.
+- The same helper explicitly does **not** change Vulkan eligibility. The three NCNN/Vulkan engines and Anime4KCPP backend are selected and verified separately; Driver 451.67 must not be treated as proof of either success or failure for native Vulkan inference. Shop acceptance still requires live per-process adapter/LUID and VRAM evidence.
+
+### Shop-PC acceptance gates
+- Candidate #1189 has not been installed or run on the shop GTX 1660 Ti in this Actions evidence set.
+- After installing this exact candidate and affirmatively provisioning the four verified archives, run the local diagnostic documented in `V211_WINDOWS_REAL_FOUR_ENGINE_QA_TH.md` with `-ExpectedCandidateSha e5acc694f07fd7c87bb9cfd8ab59b877fa9ac245`.
+- The shop evidence workflow in this branch has a push path plus an explicit consent marker; its `workflow_dispatch` definition is not yet on the default branch. The separate default-branch `provision-four-ai-engines.yml` is not a substitute: it selects latest releases rather than the required pinned package versions, so it was not used.
+- Still unverified: all-four live GPU process binding, 6 GB VRAM peak/stress, sustained >18 MP tiled native inference, cancellation under GPU load, 4x/other scale A/B, all 12 visual categories, Photoshop/MainTop/RIP and physical print quality.
+- V2 remains the accepted master. No claim that V2.1.1 is visually superior to V2.
