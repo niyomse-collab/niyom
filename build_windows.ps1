@@ -275,7 +275,14 @@ if ($experimentalV211) {
     }
     Copy-Item -LiteralPath $shopDiagnosticSource -Destination $shopDiagnosticPackaged -Force
     $shopDiagnosticHash = (Get-FileHash -LiteralPath $shopDiagnosticPackaged -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($shopDiagnosticHash -notmatch '^[0-9a-f]{64}    throw "RealESRGAN_x4plus.pth was not packaged."
+    if ($shopDiagnosticHash -notmatch '^[0-9a-f]{64}$') {
+        throw "V2.1.1 shop GPU diagnostic SHA256 is invalid."
+    }
+    Write-Host "SHOP GPU DIAGNOSTIC PACKAGED: $shopDiagnosticHash"
+}
+
+if (-not (Test-Path $packedModel)) {
+    throw "RealESRGAN_x4plus.pth was not packaged."
 }
 if (-not (Test-Path $packedGfpgan)) {
     throw "GFPGANv1.4.pth was not packaged."
