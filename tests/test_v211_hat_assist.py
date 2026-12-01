@@ -240,7 +240,11 @@ def test_adapter_falls_back_to_v2_if_hat_model_initialization_fails(monkeypatch)
     )
 
     engine = adapter.create_job_engine(settings)
-    assert isinstance(engine, FakeV2)
+    assert isinstance(engine, HATAssistEngine)
     assert calls == ["v2", "hat"]
-    assert engine._v211_hat_assist_status == "fallback_v2_only"
-    assert engine._v211_hat_failure_type == "RuntimeError"
+    assert engine.v2.name == "v2"
+    assert engine.hat is None
+    assert engine.hat_assist_status == "fallback_v2_only"
+    assert engine.hat_failure_type == "RuntimeError"
+    # The 8x follow-up still unwraps to the V2 engine, not a repeated assist.
+    assert engine.next_pass_engine() is engine.v2
