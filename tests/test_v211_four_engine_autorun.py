@@ -299,8 +299,12 @@ def test_core_adapter_maps_face_regions_to_final_fit_canvas(
         assert preview.size == (16, 8)
         assert preview.getpixel((0, 0)) == (200, 30, 40)
 
+@pytest.mark.parametrize(
+    ("face_protection", "expected_preserve_all"),
+    [(False, False), (True, True)],
+)
 def test_disk_tiled_v2_job_runs_four_engine_bridge_when_within_auxiliary_budget(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, face_protection, expected_preserve_all
 ):
     source, destination = _source_and_v2(tmp_path)
     adapter = NiyomSilpCoreAdapter.__new__(NiyomSilpCoreAdapter)
@@ -337,7 +341,7 @@ def test_disk_tiled_v2_job_runs_four_engine_bridge_when_within_auxiliary_budget(
     monkeypatch.setattr(bridge, "maybe_run_four_engine_assist", fake_bridge)
     settings = SimpleNamespace(
         print_width=None, print_height=None, ai_scale=2,
-        v211_source_guided_ink=False, face_protection=False,
+        v211_source_guided_ink=False, face_protection=face_protection,
         face_regions=(), resize_mode="fit",
     )
     result = adapter.process(source, destination, settings, use_ai=True)
@@ -345,7 +349,7 @@ def test_disk_tiled_v2_job_runs_four_engine_bridge_when_within_auxiliary_budget(
     assert observed["large_path"][:2] == ((1200, 1200), (2400, 2400))
     assert observed["bridge"][0] == source
     assert observed["bridge"][1] == destination
-    assert observed["bridge"][2]["preserve_all_v2_faces"] is False
+    assert observed["bridge"][2]["preserve_all_v2_faces"] is expected_preserve_all
     assert observed["bridge"][2]["resize_mode"] == "fit"
     assert result["four_engine_research"]["status"] == "four_engine_fusion_preview_ready"
     assert destination.read_bytes() == b"durable V2 raster"
