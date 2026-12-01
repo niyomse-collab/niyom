@@ -455,7 +455,17 @@ class NiyomSilpCoreAdapter:
                 from .v211_four_engine_bridge import (
                     maybe_run_four_engine_assist, map_protected_effect_regions,
                 )
-                face_info = large_result.get("face_protection") or {}
+                raw_face_info = large_result.get("face_protection") or {}
+                if hasattr(raw_face_info, "as_dict"):
+                    raw_face_info = raw_face_info.as_dict()
+                face_info = dict(raw_face_info) if isinstance(raw_face_info, dict) else {}
+                # The large-image adapter may return a legacy face dictionary
+                # without its enabled flag. The UI setting is authoritative:
+                # explicit opt-out allows normal auxiliary fusion; requested
+                # but incomplete face protection preserves the accepted V2 raster.
+                face_info.setdefault(
+                    "enabled", bool(getattr(settings, "face_protection", False))
+                )
                 mapped_faces, preserve_all_v2_faces = _four_engine_face_guard(
                     dst, face_info, getattr(settings, "face_regions", None),
                     source_size, target_size, settings.resize_mode,
