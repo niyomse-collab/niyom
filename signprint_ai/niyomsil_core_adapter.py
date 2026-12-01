@@ -285,13 +285,16 @@ class NiyomSilpCoreAdapter:
                 # HAT is optional. If its checkpoint/loader/device initialization
                 # fails, continue with the exact V2 engine so face restoration and
                 # the automatic four-native-engine bridge still execute.
-                setattr(base, "_v211_hat_assist_status", "fallback_v2_only")
-                setattr(base, "_v211_hat_failure_type", type(exc).__name__)
                 _LOG.warning(
                     "Optional HAT Assist initialization failed; continuing with V2 (%s)",
                     type(exc).__name__,
                 )
-                return base
+                return HATAssistEngine(
+                    base, None,
+                    strength=float(getattr(settings, "v211_hat_assist_strength", 0.85)),
+                    protected_regions=(settings.face_regions if settings.face_protection else ()),
+                    failure_type=type(exc).__name__,
+                )
         if selected_model in ("v2_nafnet_deblur", "v2_nafnet_photo_only"):
             # Motion deblurring occurs on the original source, BEFORE the
             # approved V2 Real-ESRGAN upscaler and untouched GFPGAN face pass.
