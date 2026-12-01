@@ -32,6 +32,30 @@ def _images(tmp_path):
     return src, baseline
 
 
+@pytest.mark.parametrize(
+    ("face_info", "expected"),
+    [
+        ({"enabled": True, "applied": False, "face_count": 0}, ((), True)),
+        ({"enabled": False, "applied": False, "face_count": 0}, ((), False)),
+        (None, ((), True)),
+    ],
+)
+def test_four_engine_face_guard_fails_closed_when_requested_gfpgan_is_unverified(
+    face_info, expected
+):
+    from signprint_ai.niyomsil_core_adapter import _four_engine_face_guard
+
+    result = _four_engine_face_guard(
+        "accepted-v2.png",
+        face_info,
+        None,
+        (100, 100),
+        (200, 200),
+        "stretch",
+    )
+    assert result == expected
+
+
 def test_gpu_binding_failure_blocks_native_runner_and_preserves_v2(tmp_path, monkeypatch):
     source, baseline = _images(tmp_path)
     before = baseline.read_bytes()
