@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import math
 import tempfile
@@ -17,6 +18,8 @@ from .v2_graphic_edges import refine_sign_edges
 
 ProgressFn = Optional[Callable[[int, str], None]]
 CancelFn = Optional[Callable[[], bool]]
+
+_LOG = logging.getLogger(__name__)
 
 
 def _rgb_png_compatible_icc(profile: object, source_mode: str) -> bytes | None:
@@ -271,12 +274,24 @@ class NiyomSilpCoreAdapter:
                     base, settings.text_graphic_boost / 100.,
                     settings.face_regions if settings.face_protection else ()
                 )
-            assist = HATModelEngine(v2_engine.selected)
-            return HATAssistEngine(
-                base, assist,
-                strength=float(getattr(settings, "v211_hat_assist_strength", 0.85)),
-                protected_regions=(settings.face_regions if settings.face_protection else ())
-            )
+            try:
+                assist = HATModelEngine(v2_engine.selected)
+                return HATAssistEngine(
+                    base, assist,
+                    strength=float(getattr(settings, "v211_hat_assist_strength", 0.85)),
+                    protected_regions=(settings.face_regions if settings.face_protection else ())
+                )
+            except Exception as exc:
+                # HAT is optional. If its checkpoint/loader/device initialization
+                # fails, continue with the exact V2 engine so face restoration and
+                # the automatic four-native-engine bridge still execute.
+                setattr(base, "_v211_hat_assist_status", "fallback_v2_only")
+                setattr(base, "_v211_hat_failure_type", type(exc).__name__)
+                _LOG.warning(
+                    "Optional HAT Assist initialization failed; continuing with V2 (%s)",
+                    type(exc).__name__,
+                )
+                return base
         if selected_model in ("v2_nafnet_deblur", "v2_nafnet_photo_only"):
             # Motion deblurring occurs on the original source, BEFORE the
             # approved V2 Real-ESRGAN upscaler and untouched GFPGAN face pass.
@@ -785,6 +800,19 @@ class NiyomSilpCoreAdapter:
         except Exception:
             pass
 
+        hat_assist_status = None
+        hat_assist_failure_type = None
+        if (use_ai and model_scale > 1
+                and getattr(settings, "v211_photo_model", "real_esrgan") == "v2_hat_assist"):
+            hat_assist_status = (
+                getattr(engine, "hat_assist_status", None)
+                or getattr(engine, "_v211_hat_assist_status", "enabled")
+            )
+            hat_assist_failure_type = (
+                getattr(engine, "hat_failure_type", None)
+                or getattr(engine, "_v211_hat_failure_type", None)
+            )
+
         return {
             "input": str(src),
             "output": str(dst),
@@ -805,6 +833,8 @@ class NiyomSilpCoreAdapter:
                 else "V2 RealESRGAN_x4plus + SwinIR pre-denoise"
                 if getattr(settings, "v211_photo_model", "real_esrgan") == "v2_swinir_pre" and use_ai and model_scale > 1
                 else "V2 RealESRGAN_x4plus + HAT Assist"
+                if getattr(settings, "v211_photo_model", "real_esrgan") == "v2_hat_assist" and use_ai and model_scale > 1 and hat_assist_status == "enabled"
+                else "V2 RealESRGAN_x4plus (HAT fallback)"
                 if getattr(settings, "v211_photo_model", "real_esrgan") == "v2_hat_assist" and use_ai and model_scale > 1
                 else "RealESRGAN_x4plus"
             ),
@@ -812,6 +842,8 @@ class NiyomSilpCoreAdapter:
             "runtime": "PyTorch",
             "face_protection": face_info,
             "photo_preflight": photo_preflight,
+            "hat_assist_status": hat_assist_status,
+            "hat_assist_failure_type": hat_assist_failure_type,
             "four_engine_research": four_engine_evidence,
             "verified_exact_text": None,  # image-only: no raster text rewriting
         }
