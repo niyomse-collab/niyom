@@ -88,7 +88,16 @@ def initial_setup_state() -> dict:
         }
 
     marker = root / "setup-declined.flag"
-    if marker.is_symlink() or (marker.exists() and not marker.is_file()):
+    try:
+        # Use the same no-follow check as the manifest and provisioning paths.
+        # A non-symlink Windows reparse point must not suppress the consent UI.
+        marker_is_unsafe = (
+            _is_link_or_reparse_point(marker)
+            or (os.path.lexists(marker) and not marker.is_file())
+        )
+    except OSError:
+        return {"status": "invalid_decline_marker"}
+    if marker_is_unsafe:
         return {"status": "invalid_decline_marker"}
     if marker.is_file():
         return {"status": "declined"}
