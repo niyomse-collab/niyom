@@ -1024,8 +1024,10 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
         # not just the native tile candidate stitcher. The flat fixture must
         # remain identical to accepted V2 rather than receiving invented detail.
         qa_output = tmp_path / "private-qa" / "large-eight-x.V211-4AI-QA.png"
+        # Fusion receives the same half-target seed that the native engines
+        # processed; its target is therefore exactly one native 2x pass.
         fused = fuse_four_engine_details(
-            source, reference_path,
+            seed_path, reference_path,
             {name: candidates_dir / (name + ".png") for name in ENGINES},
             qa_output,
         )
