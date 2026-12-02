@@ -918,3 +918,139 @@ def test_large_rgba_four_x_tiled_inference_fusion_preserves_exact_v2_alpha_icc_d
             seed_path.unlink(missing_ok=True)
         if reference_path is not None:
             reference_path.unlink(missing_ok=True)
+
+
+
+def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cancel(
+    tmp_path, monkeypatch
+):
+    """Exercise an >18 MP 8x print geometry through one native 2x tile pass.
+
+    The processors are deterministic synthetic stand-ins. This verifies
+    geometry, disk-backed access, sequential tile bounds, cancellation and
+    V2/source preservation only; it is not GPU inference or quality evidence.
+    """
+    pytest.importorskip("pyvips")
+    from signprint_ai.v211_large_image_bridge import prepare_native_2x_inputs_streamed
+
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    source_size = (563, 500)
+    target_size = (4504, 4000)
+    source = tmp_path / "source-563x500.png"
+    baseline = tmp_path / "accepted-v2-4504x4000.png"
+    Image.new("RGB", source_size, (42, 86, 130)).save(
+        source, format="PNG", dpi=(300, 300), icc_profile=profile
+    )
+    # Exactly 8x in each dimension and just above the 18 MP threshold.
+    Image.new("RGB", target_size, (42, 86, 130)).save(
+        baseline, format="PNG", dpi=(300, 300), icc_profile=profile
+    )
+    assert target_size == (source_size[0] * 8, source_size[1] * 8)
+    assert target_size[0] * target_size[1] > 18_000_000
+    source_before = _sha256_file(source)
+    baseline_before = _sha256_file(baseline)
+
+    original_load = PngImagePlugin.PngImageFile.load
+
+    def reject_full_target_decode(image, *args, **kwargs):
+        if image.width * image.height > 18_000_000:
+            raise AssertionError("large 8x four-engine path must remain disk-backed")
+        return original_load(image, *args, **kwargs)
+
+    monkeypatch.setattr(
+        PngImagePlugin.PngImageFile, "load", reject_full_target_decode
+    )
+
+    work_dir = tmp_path / "large-eight-x-work"
+    candidates_dir = tmp_path / "large-eight-x-candidates"
+    seed_path = reference_path = None
+    try:
+        seed_path, reference_path, actual_target, padded_size, actual_source, metadata = (
+            prepare_native_2x_inputs_streamed(
+                source, baseline, work_dir, resize_mode="stretch"
+            )
+        )
+        assert actual_source == source_size
+        assert actual_target == padded_size == target_size
+        assert metadata["icc_profile"] == profile
+        assert metadata["dpi"][0] == pytest.approx(300, abs=0.1)
+
+        # 8x source-to-print is represented by a 4x half-target seed followed
+        # by one bounded native 2x pass; the engine never receives the full
+        # 18.016 MP target as a single input image.
+        with Image.open(seed_path) as seed:
+            assert seed.size == (2252, 2000)
+            assert seed.mode == "RGB"
+            assert seed.info["icc_profile"] == profile
+            assert seed.info["dpi"][0] == pytest.approx(300, abs=0.1)
+        with Image.open(reference_path) as reference:
+            assert reference.size == target_size
+            assert reference.info["icc_profile"] == profile
+
+        observation = {
+            "input_sizes": [], "output_sizes": [], "active": 0, "max_active": 0,
+        }
+        tiled = run_tiled_candidates(
+            seed_path, reference_path, candidates_dir, target_size,
+            _observed_processors(observation),
+            tile_size=1024, overlap=32,
+        )
+        assert tiled["ready_for_fusion_research"] is True
+        assert tiled["native_tiled_inference"]["native_scale"] == 2
+        assert tiled["native_tiled_inference"]["all_four_engines_completed"] is True
+        assert len(observation["input_sizes"]) == 24
+        assert len(observation["output_sizes"]) == 24
+        assert observation["max_active"] == 1
+        bounds = tiled["native_tiled_inference"]["resource_bounds"]
+        assert bounds["concurrent_native_processes"] == 1
+        assert bounds["measurement_scope"] == "tile_geometry_only_not_process_rss_or_vram"
+        assert bounds["max_input_tile_width"] <= 1088
+        assert bounds["max_input_tile_height"] <= 1088
+        assert bounds["max_output_tile_width"] <= 2176
+        assert bounds["max_output_tile_height"] <= 2176
+        for name in ENGINES:
+            candidate = candidates_dir / (name + ".png")
+            with Image.open(candidate) as image:
+                assert image.size == target_size
+                assert image.mode == "RGB"
+                assert image.info["icc_profile"] == profile
+                assert image.info["dpi"][0] == pytest.approx(300, abs=0.1)
+            report = tiled["native_tiled_inference"]["engine_results"][name]
+            assert report["tile_count"] == 6
+            assert report["seam_validation"] == "passed"
+
+        # Cancel a second 8x run after its first native tile. No partial
+        # candidate, temporary tile directory, or accepted V2 edit may remain.
+        cancel_dir = tmp_path / "large-eight-x-cancelled"
+        calls = []
+        checks = {"count": 0}
+        base = _processors()
+
+        def cancel_after_first_native_tile():
+            checks["count"] += 1
+            return checks["count"] >= 3
+
+        def wrap(name):
+            def process(src, dst):
+                calls.append(name)
+                base[name](src, dst)
+            return process
+
+        with pytest.raises(InterruptedError, match="stopped by user"):
+            run_tiled_candidates(
+                seed_path, reference_path, cancel_dir, target_size,
+                {name: wrap(name) for name in ENGINES},
+                tile_size=1024, overlap=32,
+                cancel_check=cancel_after_first_native_tile,
+            )
+        assert checks["count"] == 3
+        assert calls == [ENGINES[0]]
+        assert not list(cancel_dir.glob("*.png"))
+        assert not list(cancel_dir.glob(".v211_*"))
+        assert _sha256_file(source) == source_before
+        assert _sha256_file(baseline) == baseline_before
+    finally:
+        if seed_path is not None:
+            seed_path.unlink(missing_ok=True)
+        if reference_path is not None:
+            reference_path.unlink(missing_ok=True)
