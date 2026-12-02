@@ -185,6 +185,47 @@ def test_decline_marker_suppresses_repeated_first_launch_prompt(tmp_path, monkey
     assert (setup.qa_root() / "setup-declined.flag").is_file()
 
 
+def test_initial_setup_state_rejects_reparse_decline_marker(
+    tmp_path, monkeypatch
+):
+    from signprint_ai import v211_setup_cli
+
+    local_appdata = tmp_path / "AppData" / "Local"
+    local_appdata.mkdir(parents=True)
+    monkeypatch.setenv("LOCALAPPDATA", str(local_appdata))
+    monkeypatch.delenv("NIYOMSIL_V211_FOUR_AI_MANIFEST", raising=False)
+    marker = setup.qa_root() / "setup-declined.flag"
+    original = v211_setup_cli._is_link_or_reparse_point
+    monkeypatch.setattr(
+        v211_setup_cli,
+        "_is_link_or_reparse_point",
+        lambda path: Path(path) == marker or original(path),
+    )
+
+    assert setup.initial_setup_state() == {"status": "invalid_decline_marker"}
+
+
+def test_initial_setup_state_fails_closed_if_decline_marker_cannot_be_inspected(
+    tmp_path, monkeypatch
+):
+    from signprint_ai import v211_setup_cli
+
+    local_appdata = tmp_path / "AppData" / "Local"
+    local_appdata.mkdir(parents=True)
+    monkeypatch.setenv("LOCALAPPDATA", str(local_appdata))
+    monkeypatch.delenv("NIYOMSIL_V211_FOUR_AI_MANIFEST", raising=False)
+    marker = setup.qa_root() / "setup-declined.flag"
+    original = v211_setup_cli._is_link_or_reparse_point
+
+    def inspect(path):
+        if Path(path) == marker:
+            raise PermissionError("synthetic inaccessible decline marker")
+        return original(path)
+
+    monkeypatch.setattr(v211_setup_cli, "_is_link_or_reparse_point", inspect)
+    assert setup.initial_setup_state() == {"status": "invalid_decline_marker"}
+
+
 def test_initial_setup_state_rejects_an_unverifiable_existing_manifest(
     tmp_path, monkeypatch
 ):
