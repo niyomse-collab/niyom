@@ -932,6 +932,7 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
     """
     pytest.importorskip("pyvips")
     from signprint_ai.v211_large_image_bridge import prepare_native_2x_inputs_streamed
+    from tools.v211_four_engine_fusion import fuse_four_engine_details
 
     profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
     source_size = (563, 500)
@@ -1018,6 +1019,35 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
             report = tiled["native_tiled_inference"]["engine_results"][name]
             assert report["tile_count"] == 6
             assert report["seam_validation"] == "passed"
+
+        # Exercise the actual streamed fusion/QA writer on the >18 MP target,
+        # not just the native tile candidate stitcher. The flat fixture must
+        # remain identical to accepted V2 rather than receiving invented detail.
+        qa_output = tmp_path / "private-qa" / "large-eight-x.V211-4AI-QA.png"
+        fused = fuse_four_engine_details(
+            source, reference_path,
+            {name: candidates_dir / (name + ".png") for name in ENGINES},
+            qa_output,
+        )
+        assert fused["all_four_engine_candidates_consumed"] is True
+        assert fused["v2_file_not_modified"] is True
+        assert fused["quality_certified"] is False
+        assert fused["experimental_preview_only"] is True
+        assert fused["all_four_engine_pixels_contributed"] is False
+        with Image.open(qa_output) as image:
+            assert image.size == target_size
+            assert image.mode == "RGB"
+            assert image.info["icc_profile"] == profile
+            assert image.info["dpi"][0] == pytest.approx(300, abs=0.1)
+        # Compare through bounded libvips regions; do not materialize 18.016 MP.
+        import pyvips
+        qa_vips = pyvips.Image.new_from_file(str(qa_output), access="random")
+        v2_vips = pyvips.Image.new_from_file(str(reference_path), access="random")
+        assert bytes(qa_vips.crop(0, 0, 1, 1).write_to_memory()) == bytes(
+            v2_vips.crop(0, 0, 1, 1).write_to_memory()
+        )
+        assert _sha256_file(source) == source_before
+        assert _sha256_file(baseline) == baseline_before
 
         # Cancel a second 8x run after its first native tile. No partial
         # candidate, temporary tile directory, or accepted V2 edit may remain.
