@@ -6,7 +6,11 @@ from PIL import Image, ImageCms, PngImagePlugin
 import numpy as np
 
 from tools.v211_four_engine_coordinator import ENGINES
-from tools.v211_four_engine_tiled_inference import run_tiled_candidates
+from tools.v211_four_engine_tiled_inference import (
+    DEFAULT_OVERLAP,
+    DEFAULT_TILE_SIZE,
+    run_tiled_candidates,
+)
 
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
@@ -991,24 +995,32 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
         observation = {
             "input_sizes": [], "output_sizes": [], "active": 0, "max_active": 0,
         }
+        # Match the production defaults used by tools.v211_four_engine_run.run().
+        # A 512px core over this half-target seed is 5 columns x 4 rows.
         tiled = run_tiled_candidates(
             seed_path, reference_path, candidates_dir, target_size,
             _observed_processors(observation),
-            tile_size=1024, overlap=32,
+            tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
         )
+        expected_tiles_per_engine = (
+            (2252 + DEFAULT_TILE_SIZE - 1) // DEFAULT_TILE_SIZE
+        ) * (
+            (2000 + DEFAULT_TILE_SIZE - 1) // DEFAULT_TILE_SIZE
+        )
+        assert expected_tiles_per_engine == 20
         assert tiled["ready_for_fusion_research"] is True
         assert tiled["native_tiled_inference"]["native_scale"] == 2
         assert tiled["native_tiled_inference"]["all_four_engines_completed"] is True
-        assert len(observation["input_sizes"]) == 24
-        assert len(observation["output_sizes"]) == 24
+        assert len(observation["input_sizes"]) == expected_tiles_per_engine * len(ENGINES)
+        assert len(observation["output_sizes"]) == expected_tiles_per_engine * len(ENGINES)
         assert observation["max_active"] == 1
         bounds = tiled["native_tiled_inference"]["resource_bounds"]
         assert bounds["concurrent_native_processes"] == 1
         assert bounds["measurement_scope"] == "tile_geometry_only_not_process_rss_or_vram"
-        assert bounds["max_input_tile_width"] <= 1088
-        assert bounds["max_input_tile_height"] <= 1088
-        assert bounds["max_output_tile_width"] <= 2176
-        assert bounds["max_output_tile_height"] <= 2176
+        assert bounds["max_input_tile_width"] <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert bounds["max_input_tile_height"] <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert bounds["max_output_tile_width"] <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
+        assert bounds["max_output_tile_height"] <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
         for name in ENGINES:
             candidate = candidates_dir / (name + ".png")
             with Image.open(candidate) as image:
@@ -1017,7 +1029,7 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
                 assert image.info["icc_profile"] == profile
                 assert image.info["dpi"][0] == pytest.approx(300, abs=0.1)
             report = tiled["native_tiled_inference"]["engine_results"][name]
-            assert report["tile_count"] == 6
+            assert report["tile_count"] == expected_tiles_per_engine
             assert report["seam_validation"] == "passed"
 
         # Exercise the actual streamed fusion/QA writer on the >18 MP target,
@@ -1072,7 +1084,7 @@ def test_large_eight_x_target_uses_half_target_seed_and_bounded_tiles_with_cance
             run_tiled_candidates(
                 seed_path, reference_path, cancel_dir, target_size,
                 {name: wrap(name) for name in ENGINES},
-                tile_size=1024, overlap=32,
+                tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
                 cancel_check=cancel_after_first_native_tile,
             )
         assert checks["count"] == 3
