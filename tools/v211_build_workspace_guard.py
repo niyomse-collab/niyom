@@ -42,6 +42,23 @@ def _entry_is_reparse_point(entry) -> bool:
     )
 
 
+def _path_is_reparse_point(path: Path) -> bool:
+    """Inspect an existing workspace root without following a junction."""
+    try:
+        info = Path(path).lstat()
+    except OSError as exc:
+        raise BuildWorkspaceError(
+            "workspace directory could not be inspected safely"
+        ) from exc
+    return (
+        stat.S_ISLNK(info.st_mode)
+        or bool(
+            getattr(info, "st_file_attributes", 0)
+            & _REPARSE_POINT_ATTRIBUTE
+        )
+    )
+
+
 def _assert_no_reparse_points(root: Path, label: str) -> None:
     """Reject nested symlinks/junctions before recursive build cleanup.
 
@@ -147,8 +164,12 @@ def validate_v211_build_workspace(
     outputs_exist = any(path.exists() for path in output_paths)
 
     for path in output_paths:
-        if path.exists() and (path.is_symlink() or not path.is_dir()):
-            raise BuildWorkspaceError(f"existing {path.name}/ must be a regular directory")
+        if os.path.lexists(path) and (
+            _path_is_reparse_point(path) or not path.is_dir()
+        ):
+            raise BuildWorkspaceError(
+                f"existing {path.name}/ must be a regular non-reparse directory"
+            )
 
     # The shared PowerShell build later removes these trees recursively.
     # Reject nested symlinks and Windows reparse points before any cleanup.

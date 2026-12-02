@@ -139,6 +139,24 @@ def test_v211_workspace_guard_reuses_verified_stable_and_beta_candidates(
     assert report["v1_files_preserved"] is True
 
 
+def test_v211_workspace_guard_rejects_top_level_reparse_points(
+    tmp_path: Path, monkeypatch
+):
+    from tools import v211_build_workspace_guard as guard
+
+    _seed_verified_v211_workspace(tmp_path, "2.1.1")
+    build_dir = tmp_path / "build"
+    original = guard._path_is_reparse_point
+    monkeypatch.setattr(
+        guard,
+        "_path_is_reparse_point",
+        lambda path: Path(path) == build_dir or original(path),
+    )
+
+    with pytest.raises(BuildWorkspaceError, match="regular non-reparse directory"):
+        validate_v211_build_workspace(tmp_path, "2.1.1")
+
+
 @pytest.mark.parametrize(
     "relative",
     [
