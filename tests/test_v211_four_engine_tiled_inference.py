@@ -327,7 +327,7 @@ def test_tiled_native_runner_stitches_a_real_24mp_target_without_full_pillow_dec
         patcher.setattr(PngImagePlugin.PngImageFile, "load", reject_full_raster_decode)
         result = run_tiled_candidates(
             source, v2, tmp_path / "large-candidates", (6000, 4000),
-            _processors(), tile_size=1024, overlap=32,
+            _processors(), tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
         )
 
     assert result["ready_for_fusion_research"] is True
@@ -338,8 +338,8 @@ def test_tiled_native_runner_stitches_a_real_24mp_target_without_full_pillow_dec
             assert image.size == (6000, 4000)
             assert image.mode == "RGB"
         report = result["native_tiled_inference"]["engine_results"][name]
-        assert report["tile_count"] == 6
-        assert report["seam_count"] == 7
+        assert report["tile_count"] == 24
+        assert report["seam_count"] == 38
         assert report["seam_validation"] == "passed"
     assert v2.read_bytes() == before_v2
     assert not list((tmp_path / "large-candidates").glob(".v211_*"))
@@ -609,27 +609,27 @@ def test_large_four_x_target_runs_all_four_tiled_passes_and_disk_backed_fusion(
         tiled = run_tiled_candidates(
             seed_path, reference_path, candidates_dir, target_size,
             _observed_processors(observation),
-            tile_size=1024, overlap=32,
+            tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
         )
         assert tiled["ready_for_fusion_research"] is True
         assert tiled["native_tiled_inference"]["all_four_engines_completed"] is True
         assert tiled["native_tiled_inference"]["native_scale"] == 2
-        assert len(observation["input_sizes"]) == 24
-        assert len(observation["output_sizes"]) == 24
+        assert len(observation["input_sizes"]) == 96
+        assert len(observation["output_sizes"]) == 96
         assert observation["max_active"] == 1
         resource_bounds = tiled["native_tiled_inference"]["resource_bounds"]
         assert resource_bounds["concurrent_native_processes"] == 1
         assert resource_bounds["measurement_scope"] == "tile_geometry_only_not_process_rss_or_vram"
-        assert resource_bounds["max_input_tile_width"] <= 1024 + 2 * 32
-        assert resource_bounds["max_input_tile_height"] <= 1024 + 2 * 32
-        assert resource_bounds["max_input_tile_pixels"] <= (1024 + 2 * 32) ** 2
-        assert resource_bounds["max_output_tile_width"] <= 2 * (1024 + 2 * 32)
-        assert resource_bounds["max_output_tile_height"] <= 2 * (1024 + 2 * 32)
-        assert resource_bounds["max_output_tile_pixels"] <= (2 * (1024 + 2 * 32)) ** 2
-        assert max(width for width, _ in observation["input_sizes"]) <= 1088
-        assert max(height for _, height in observation["input_sizes"]) <= 1088
-        assert max(width for width, _ in observation["output_sizes"]) <= 2176
-        assert max(height for _, height in observation["output_sizes"]) <= 2176
+        assert resource_bounds["max_input_tile_width"] <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert resource_bounds["max_input_tile_height"] <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert resource_bounds["max_input_tile_pixels"] <= (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP) ** 2
+        assert resource_bounds["max_output_tile_width"] <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
+        assert resource_bounds["max_output_tile_height"] <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
+        assert resource_bounds["max_output_tile_pixels"] <= (2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)) ** 2
+        assert max(width for width, _ in observation["input_sizes"]) <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert max(height for _, height in observation["input_sizes"]) <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert max(width for width, _ in observation["output_sizes"]) <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
+        assert max(height for _, height in observation["output_sizes"]) <= 2 * (DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP)
         for name in ENGINES:
             candidate = candidates_dir / (name + ".png")
             with Image.open(candidate) as image:
@@ -638,7 +638,7 @@ def test_large_four_x_target_runs_all_four_tiled_passes_and_disk_backed_fusion(
                 assert image.info["icc_profile"] == profile
                 assert image.info["dpi"][0] == pytest.approx(300, abs=0.1)
             engine = tiled["native_tiled_inference"]["engine_results"][name]
-            assert engine["tile_count"] == 6
+            assert engine["tile_count"] == 24
             assert engine["seam_validation"] == "passed"
 
         qa_output = tmp_path / "private-qa" / "large-four-x.V211-4AI-QA.png"
@@ -725,7 +725,7 @@ def test_large_four_x_cancellation_discards_partial_tiles_and_preserves_v2(tmp_p
         with pytest.raises(InterruptedError, match="stopped by user"):
             run_tiled_candidates(
                 seed_path, reference_path, output_dir, target_size, processors,
-                tile_size=1024, overlap=32,
+                tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
                 cancel_check=cancel_after_one_native_tile,
             )
 
@@ -827,15 +827,15 @@ def test_large_rgba_four_x_tiled_inference_fusion_preserves_exact_v2_alpha_icc_d
         tiled = run_tiled_candidates(
             seed_path, reference_path, candidates_dir, target_size,
             _observed_processors(observation),
-            tile_size=1024, overlap=32,
+            tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
         )
         assert tiled["ready_for_fusion_research"] is True
         assert tiled["native_tiled_inference"]["all_four_engines_completed"] is True
         assert tiled["native_tiled_inference"]["native_scale"] == 2
         assert observation["max_active"] == 1
-        assert len(observation["input_sizes"]) == 24
-        assert max(width for width, _ in observation["input_sizes"]) <= 1088
-        assert max(height for _, height in observation["input_sizes"]) <= 1088
+        assert len(observation["input_sizes"]) == 96
+        assert max(width for width, _ in observation["input_sizes"]) <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
+        assert max(height for _, height in observation["input_sizes"]) <= DEFAULT_TILE_SIZE + 2 * DEFAULT_OVERLAP
         for name in ENGINES:
             candidate = candidates_dir / (name + ".png")
             with Image.open(candidate) as image:
@@ -844,7 +844,7 @@ def test_large_rgba_four_x_tiled_inference_fusion_preserves_exact_v2_alpha_icc_d
                 assert image.info["icc_profile"] == profile
                 assert image.info["dpi"][0] == pytest.approx(300, abs=0.1)
             result = tiled["native_tiled_inference"]["engine_results"][name]
-            assert result["tile_count"] == 6
+            assert result["tile_count"] == 24
             assert result["seam_validation"] == "passed"
 
         fused = fuse_four_engine_details(
@@ -908,7 +908,7 @@ def test_large_rgba_four_x_tiled_inference_fusion_preserves_exact_v2_alpha_icc_d
             run_tiled_candidates(
                 seed_path, reference_path, cancel_dir, target_size,
                 {name: wrap(name) for name in ENGINES},
-                tile_size=1024, overlap=32,
+                tile_size=DEFAULT_TILE_SIZE, overlap=DEFAULT_OVERLAP,
                 cancel_check=cancel_after_first_native_tile,
             )
         assert checks["count"] == 3
