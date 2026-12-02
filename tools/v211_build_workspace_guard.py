@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import stat
 from pathlib import Path
 
 
@@ -19,6 +21,58 @@ _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
 _PROOF_HEADER = "NIYOMSIL DESIGN v2 - VERIFIED INSTALLER BUILD PROOF"
 _INSTALLER_PREFIX = "NiyomSilp-Design-v211-EXPERIMENTAL-Setup"
 _ALLOWED_RELEASE_FILES = {"SHA256SUMS.txt", "CANDIDATE_PROVENANCE.json"}
+
+_REPARSE_POINT_ATTRIBUTE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _entry_is_reparse_point(entry) -> bool:
+    """Inspect one directory entry without following symlinks or junctions."""
+    try:
+        info = entry.stat(follow_symlinks=False)
+    except OSError as exc:
+        raise BuildWorkspaceError(
+            "workspace entry could not be inspected safely"
+        ) from exc
+    return (
+        stat.S_ISLNK(info.st_mode)
+        or bool(
+            getattr(info, "st_file_attributes", 0)
+            & _REPARSE_POINT_ATTRIBUTE
+        )
+    )
+
+
+def _assert_no_reparse_points(root: Path, label: str) -> None:
+    """Reject nested symlinks/junctions before recursive build cleanup.
+
+    Checking only build/, dist/ and their first child misses a junction deeper
+    in a PyInstaller tree. A later recursive Remove-Item must never be allowed
+    to walk into an external V1/V2 directory through such an entry.
+    """
+    pending = [Path(root)]
+    while pending:
+        directory = pending.pop()
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if _entry_is_reparse_point(entry):
+                        raise BuildWorkspaceError(
+                            label + " contains a link or reparse point"
+                        )
+                    try:
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(Path(entry.path))
+                    except OSError as exc:
+                        raise BuildWorkspaceError(
+                            label + " could not be inspected safely"
+                        ) from exc
+        except BuildWorkspaceError:
+            raise
+        except OSError as exc:
+            raise BuildWorkspaceError(
+                label + " could not be inspected safely"
+            ) from exc
+
 
 
 class BuildWorkspaceError(ValueError):
@@ -95,6 +149,16 @@ def validate_v211_build_workspace(
     for path in output_paths:
         if path.exists() and (path.is_symlink() or not path.is_dir()):
             raise BuildWorkspaceError(f"existing {path.name}/ must be a regular directory")
+
+    # The shared PowerShell build later removes these trees recursively.
+    # Reject nested symlinks and Windows reparse points before any cleanup.
+    for path, label in (
+        (build_dir, "build/"),
+        (dist_dir, "dist/"),
+        (release_dir, "release/"),
+    ):
+        if path.is_dir():
+            _assert_no_reparse_points(path, label)
 
     if release_dir.is_dir():
         names = [item.name.lower() for item in release_dir.iterdir()]

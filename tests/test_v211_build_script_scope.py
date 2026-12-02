@@ -139,6 +139,33 @@ def test_v211_workspace_guard_reuses_verified_stable_and_beta_candidates(
     assert report["v1_files_preserved"] is True
 
 
+@pytest.mark.parametrize(
+    "relative",
+    [
+        Path("build") / "cache" / "linked",
+        Path("dist") / "NiyomsilAIEnhancer" / "assets" / "linked",
+    ],
+)
+def test_v211_workspace_guard_rejects_nested_reparse_points(
+    tmp_path: Path, monkeypatch, relative: Path
+):
+    from tools import v211_build_workspace_guard as guard
+
+    _seed_verified_v211_workspace(tmp_path, "2.1.1")
+    nested = tmp_path / relative
+    nested.mkdir(parents=True)
+
+    original = guard._entry_is_reparse_point
+    monkeypatch.setattr(
+        guard,
+        "_entry_is_reparse_point",
+        lambda entry: entry.name == "linked" or original(entry),
+    )
+
+    with pytest.raises(BuildWorkspaceError, match="link or reparse point"):
+        validate_v211_build_workspace(tmp_path, "2.1.1")
+
+
 def test_workspace_guard_still_refuses_accepted_stable_v2_outputs(tmp_path: Path):
     (tmp_path / "build").mkdir()
 
