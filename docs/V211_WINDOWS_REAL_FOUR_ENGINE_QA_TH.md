@@ -986,3 +986,10 @@ Driver 451.67 ต่ำกว่า CUDA 12.x minor-compatibility floor 528.33 �
 Native CLI Smoke #698 [Actions](https://github.com/niyomse-collab/niyom/actions/runs/46514130990) รัน Official Binaries กับ Synthetic Inputs: Real-CUGAN/Anime4KCPP ผ่าน output 2x; Real-ESRGAN/Waifu2x ถูก block ที่ Vulkan initialization บน Hosted Runner. Adapter verification 0/4 และ VRAM samples 0. ผลนี้ไม่ใช่ Shop GPU result และไม่หักล้างผลทดสอบที่เจ้าของเคยทำบน Windows 11 GTX 1660 Ti.
 
 การเรียก Shop Evidence Workflow ผ่าน GitHub ยังต้องอยู่ภายใต้ explicit consent และ exact Candidate SHA; อย่าใช้ workflow provision แบบ latest-release บน default branch แทนชุด pinned versions ของ V2.1.1.
+
+## 2 ธันวาคม 2569 19:46 ICT — synthetic shop GPU evidence gate
+
+- Candidate source SHA: `ed65b87e388c2dd4e7f85d97ca2628c76ea7669c` (exact installed-build source expected by preflight).
+- This documentation-only commit explicitly authorizes the dedicated `niyom-shop-gpu` evidence workflow for this exact candidate; the workflow must fail closed if the installed BUILD_PROOF, four-engine manifest, physical adapter binding, per-process telemetry, or 6 GiB device-wide VRAM guard does not pass.
+- Scope is generated synthetic RGB/RGBA images only. No customer artwork is read; no image files are uploaded or retained. Only allowlisted JSON evidence may be uploaded, and the runner workspace is removed at job completion.
+- This is an execution-evidence gate, not visual-quality or print acceptance. V2 remains the accepted master; no V1/V2 Stable changes, merge, or release are authorized.
