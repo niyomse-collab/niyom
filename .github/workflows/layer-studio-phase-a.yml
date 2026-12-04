@@ -1,0 +1,35 @@
+name: Layer Studio Phase A
+
+on:
+  push:
+    branches:
+      - work/ns-layer-studio-foundation-20261204
+    paths:
+      - "niyomsilp_layer_studio/**"
+      - "tests/test_layer_studio_model.py"
+      - ".github/workflows/layer-studio-phase-a.yml"
+  pull_request:
+    branches:
+      - work/v211-four-engine-v2-bridge-20261103
+    paths:
+      - "niyomsilp_layer_studio/**"
+      - "tests/test_layer_studio_model.py"
+      - ".github/workflows/layer-studio-phase-a.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  phase-a-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Phase A module
+        run: python -m compileall -q niyomsilp_layer_studio
+      - name: Run isolated unit tests
+        run: python -m unittest discover -s tests -p "test_layer_studio_model.py" -v
