@@ -2336,3 +2336,29 @@ PR #20 ยังคงปิด optional HAT Assist route ที่มีใน 
 - Candidate build succeeded with non-fatal PyInstaller warnings for driver-provided `nvcuda.dll`, optional `tbb12.dll`, `pycparser.lextab/yacctab`, `scipy.special._cdflib`, and optional Torch testing modules. Do not bundle driver/optional DLLs by guess; inspect only if a reproducible shop-PC runtime error requires them.
 - Next acceptance: install this exact Candidate #1206 on Windows 11 GTX 1660 Ti; verify native Vulkan physical-device index and `deviceLUID = DXGI AdapterLuid`, NCNN `-g`, Anime4KCPP `-p/-d`, live PID-to-adapter/GPU Engine activity, and VRAM samples for all four engines; then run >18 MP/4x target/cancellation tests and private 12-category A/B against accepted V2.
 - V2 remains the accepted master. No V1/V2 Stable changes, merge/release, customer-image upload, native binary/weight commit, or quality-superiority claim.
+
+
+## 4 ธันวาคม 2569 14:22 ICT — scheduled exact-head audit (5861b5c)
+
+### Exact branch / PR boundary
+- Re-read the branch status record and verified commit `5861b5c40e1288c8bce4064a7b89627ae0256d06` as the source SHA attached to Windows Candidate #1205. PR #20 remains the sole development target on `work/v211-four-engine-v2-bridge-20261103`; PR #18 remains the base/protection reference at `288dd8501c230a118d9a7e60d2522a2cc7411bcc`.
+- No merge or release was performed. V2 remains the accepted master.
+- The PR #20 source branch remains isolated from V1/V2 Stable. The previously recorded protected GFPGAN/face contract comparison remains the applicable evidence; no face/GFPGAN source was changed in this audit.
+
+### Exact-head Actions rechecked on 4 Dec
+- Windows Candidate #1205: [run 46607084865](https://github.com/niyomse-collab/niyom/actions/runs/46607084865) — completed SUCCESS; both `bridge-tests` and `windows-v2-candidate` jobs succeeded. Artifact ID `15469191762` is still available at audit time; size 2,586,004,512 bytes; artifact ZIP SHA256 `7b262bebc9cd915cdd3783aff2ce45b51f3b19fb86784a8b9197c45acb485613`; expires 8 Dec 2026 16:02 ICT.
+- Independent Core #2081: [run 46607084869](https://github.com/niyomse-collab/niyom/actions/runs/46607084869) — SUCCESS on Windows and Ubuntu.
+- Official Archive Audit #537: [run 46607084948](https://github.com/niyomse-collab/niyom/actions/runs/46607084948) — SUCCESS; four official archives and license-source documents audited and provisioned to ephemeral QA storage. This is provenance/provisioning evidence, not weight redistribution approval.
+- Native CLI Smoke #715: [run 46607084851](https://github.com/niyomse-collab/niyom/actions/runs/46607084851) — classified diagnostic SUCCESS only. Synthetic Real-CUGAN and Anime4KCPP outputs were validated; Real-ESRGAN and Waifu2x were blocked by Hosted Runner Vulkan initialization. Adapter verification remains 0/4, no NVML VRAM samples, no runtime VRAM guard evidence, and no quality certification.
+- Job-level inspection confirmed the above run conclusions; no failed job was hidden by an overall green result.
+
+### Repair finding — still intentionally not implemented
+- Source review reconfirmed that `provision_from_archives()` refuses any existing engine directory or manifest and that `provision_after_consent()` returns an existing valid four-engine manifest or fails closed on an invalid one. This protects an existing installation but does not provide selective repair.
+- Do not weaken the existing no-overwrite checks or delete a damaged engine folder in place. A safe repair implementation still needs a separate, explicit transaction: verify each installed engine independently; stage only the damaged engine from the pinned official archive; validate executable/model paths and hashes; preserve known-good engines; atomically switch a versioned manifest; retain rollback data until post-publish verification; reject reparse points and concurrent repair; clean only transaction-owned files.
+- No production source change was made in this audit because no complete repair implementation and Windows fault-injection test set has yet been validated. This is an explicit remaining task, not a completed feature.
+
+### Acceptance gates still open
+- Shop Windows 11 GTX 1660 Ti: per-process GPU adapter binding and actual native inference for all four engines; Vulkan physical-device index/LUID match to DXGI; NCNN `-g`; Anime4KCPP `-p/-d`; PID-to-GPU telemetry and live VRAM budget/peak evidence.
+- Real sustained >18 MP tiled inference, 4x/other requested scales, cancellation during GPU load, disk-space and privacy cleanup tests.
+- Private equal-size A/B against accepted V2 across portraits/faces, animals, objects, frames, Thai/English/Chinese lettering, flat fills, gradients and transparent edges; then Photoshop/MainTop/RIP and physical print QA.
+- No customer images, native executables, archives or model weights are committed. No claim of V2.1.1 superiority. No V1/V2 Stable change, merge or release.
