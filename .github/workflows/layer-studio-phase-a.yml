@@ -10,7 +10,7 @@ on:
       - ".github/workflows/layer-studio-phase-a.yml"
   pull_request:
     branches:
-      - work/ns-layer-studio-foundation-20261204
+      - work/v211-four-engine-v2-bridge-20261103
     paths:
       - "niyomsilp_layer_studio/**"
       - "tests/test_layer_studio_model.py"
