@@ -76,6 +76,29 @@ class LayerModelTests(unittest.TestCase):
             with self.assertRaises(DocumentError):
                 Document.open(path)
 
+    def test_duplicate_nested_metadata_is_independent(self):
+        doc = self.make_document()
+        source = doc.layers[1]
+        source.metadata["style"] = {"fill": "black"}
+        clone = doc.duplicate_layer(source.layer_id)
+        clone.metadata["style"]["fill"] = "white"
+        self.assertEqual(source.metadata["style"]["fill"], "black")
+
+    def test_invalid_rename_does_not_mutate_layer(self):
+        doc = self.make_document()
+        layer = doc.layers[1]
+        with self.assertRaises(DocumentError):
+            doc.rename_layer(layer.layer_id, "   ")
+        self.assertEqual(layer.name, "Price")
+
+    def test_parent_cycles_are_rejected(self):
+        first = Layer("Group A", "group")
+        second = Layer("Group B", "group", parent_id=first.layer_id)
+        first.parent_id = second.layer_id
+        doc = Document(100, 100, layers=[first, second])
+        with self.assertRaises(DocumentError):
+            doc.validate()
+
 
 if __name__ == "__main__":
     unittest.main()
