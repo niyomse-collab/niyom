@@ -11,6 +11,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import os
+from copy import deepcopy
 from pathlib import Path, PurePosixPath
 import tempfile
 from typing import Any
@@ -112,9 +113,17 @@ class Document:
             if layer.layer_id in ids:
                 raise DocumentError("Duplicate layer id")
             ids.add(layer.layer_id)
+        by_id = {layer.layer_id: layer for layer in self.layers}
         for layer in self.layers:
             if layer.parent_id and layer.parent_id not in ids:
                 raise DocumentError("Layer parent does not exist")
+            visited: set[str] = set()
+            parent = layer.parent_id
+            while parent is not None:
+                if parent == layer.layer_id or parent in visited:
+                    raise DocumentError("Layer parent cycle detected")
+                visited.add(parent)
+                parent = by_id[parent].parent_id
         if sum(len(x.asset or b"") for x in self.layers) > MAX_TOTAL_UNCOMPRESSED:
             raise DocumentError("Layer assets exceed document size limit")
 
@@ -154,8 +163,13 @@ class Document:
         layer = self._get(layer_id)
         if layer.locked:
             raise DocumentError("Locked layer cannot be renamed")
+        previous = layer.name
         layer.name = name
-        layer.validate()
+        try:
+            layer.validate()
+        except Exception:
+            layer.name = previous
+            raise
 
     def reorder_layer(self, layer_id: str, new_index: int) -> None:
         layer = self._get(layer_id)
@@ -176,7 +190,7 @@ class Document:
             asset=bytes(source.asset) if source.asset is not None else None,
             visible=source.visible, locked=False, opacity=source.opacity,
             blend_mode=source.blend_mode, parent_id=source.parent_id,
-            transform=dict(source.transform), metadata=dict(source.metadata),
+            transform=deepcopy(source.transform), metadata=deepcopy(source.metadata),
         )
         self.add_layer(clone, self.layers.index(source) + 1)
         return clone
@@ -224,7 +238,9 @@ class Document:
                     archive.writestr("profiles/document.icc", self.icc_profile)
             with ZipFile(temp_name, "r") as check:
                 _validate_archive_names(check)
-                check.testzip()
+                bad_member = check.testzip()
+                if bad_member is not None:
+                    raise DocumentError(f"Corrupt package member: {bad_member}")
             os.replace(temp_name, target)
         except Exception:
             try:
