@@ -105,19 +105,24 @@ def test_combined_engine_writes_image_and_preserves_call_order(tmp_path):
 def test_adapter_routes_v2_first_and_hat_after(monkeypatch):
     from signprint_ai import v211_hat_engine
     from signprint_ai.niyomsil_core_adapter import NiyomSilpCoreAdapter
+
     calls = []
     selected = SimpleNamespace(name="CPU", backend="CPU", device_id="cpu")
+
     class FakeV2(DummyEngine):
         def __init__(self):
             super().__init__("v2", [])
             self.selected = selected
+
     def new_v2(device):
         calls.append("v2")
         return FakeV2()
+
     class FakeHAT(DummyEngine):
         def __init__(self, selected):
             calls.append("hat")
             super().__init__("hat", [])
+
     monkeypatch.setattr(v211_hat_engine, "HATModelEngine", FakeHAT)
     adapter = NiyomSilpCoreAdapter.__new__(NiyomSilpCoreAdapter)
     adapter.engine_manager = SimpleNamespace(
@@ -125,11 +130,121 @@ def test_adapter_routes_v2_first_and_hat_after(monkeypatch):
         device_manager=SimpleNamespace(get_default_device=lambda: selected),
         engine=None,
     )
-    settings = SimpleNamespace(v211_photo_model="v2_hat_assist",
-                               v211_hat_assist_strength=.85,
-                               device="AUTO", graphic_ai=False,
-                               text_graphic_boost=0,
-                               face_protection=False, face_regions=None)
+    settings = SimpleNamespace(
+        v211_photo_model="v2_hat_assist",
+        v211_hat_assist_strength=0.85,
+        device="AUTO",
+        graphic_ai=False,
+        text_graphic_boost=0,
+        face_protection=False,
+        face_regions=None,
+    )
     engine = adapter.create_job_engine(settings)
     assert isinstance(engine, HATAssistEngine)
     assert calls == ["v2", "hat"]
+    assert engine.v2.name == "v2"
+    assert engine.hat.name == "hat"
+    assert engine.next_pass_engine() is engine.v2
+
+
+
+def test_hat_tile_runtime_failure_falls_back_to_v2_and_disables_future_hat_calls():
+    log = []
+    original, _ = contrasts()
+
+    class FailingHat(DummyEngine):
+        def enhance_tile(self, pixels, scale=4, cancel_check=None):
+            self.log.append((self.name, pixels.copy()))
+            raise RuntimeError("synthetic HAT failure")
+
+    engine = HATAssistEngine(
+        DummyEngine("v2", log),
+        FailingHat("hat", log),
+    )
+    expected = np.repeat(np.repeat(original, 2, axis=0), 2, axis=1)
+
+    first = engine.enhance_tile(original, scale=2)
+    np.testing.assert_array_equal(first, expected)
+    assert engine.hat_assist_status == "partial_v2_fallback"
+    assert engine.hat_failure_type == "RuntimeError"
+
+    log.clear()
+    second = engine.enhance_tile(original, scale=2)
+    np.testing.assert_array_equal(second, expected)
+    assert [name for name, _ in log] == ["v2"]
+
+
+def test_hat_full_image_runtime_failure_atomically_keeps_v2_output(tmp_path):
+    log = []
+    original, _ = contrasts()
+    source = tmp_path / "source.png"
+    destination = tmp_path / "result.png"
+    Image.fromarray(original).save(source)
+
+    class FailingHat(DummyEngine):
+        def enhance(self, src, dst, scale=4, progress_callback=None, cancel_check=None):
+            self.log.append((self.name, str(src)))
+            raise RuntimeError("synthetic HAT failure")
+
+    engine = HATAssistEngine(
+        DummyEngine("v2", log),
+        FailingHat("hat", log),
+    )
+    details = engine.enhance(source, destination, scale=2)
+    expected = np.repeat(np.repeat(original, 2, axis=0), 2, axis=1)
+
+    assert destination.is_file()
+    with Image.open(destination) as output:
+        np.testing.assert_array_equal(np.asarray(output.convert("RGB")), expected)
+    assert details["hat_assist"] is False
+    assert details["hat_assist_status"] == "fallback_v2_only"
+    assert details["hat_failure_type"] == "RuntimeError"
+
+
+def test_adapter_falls_back_to_v2_if_hat_model_initialization_fails(monkeypatch):
+    from signprint_ai import v211_hat_engine
+    from signprint_ai.niyomsil_core_adapter import NiyomSilpCoreAdapter
+
+    calls = []
+    selected = SimpleNamespace(name="CPU", backend="CPU", device_id="cpu")
+
+    class FakeV2(DummyEngine):
+        def __init__(self):
+            super().__init__("v2", [])
+            self.selected = selected
+
+    def new_v2(device):
+        calls.append("v2")
+        return FakeV2()
+
+    class BrokenHAT:
+        def __init__(self, selected):
+            calls.append("hat")
+            raise RuntimeError("synthetic HAT load failure")
+
+    monkeypatch.setattr(v211_hat_engine, "HATModelEngine", BrokenHAT)
+    adapter = NiyomSilpCoreAdapter.__new__(NiyomSilpCoreAdapter)
+    adapter.engine_manager = SimpleNamespace(
+        create_engine=new_v2,
+        device_manager=SimpleNamespace(get_default_device=lambda: selected),
+        engine=None,
+    )
+    settings = SimpleNamespace(
+        v211_photo_model="v2_hat_assist",
+        v211_hat_assist_strength=0.85,
+        device="AUTO",
+        graphic_ai=False,
+        text_graphic_boost=0,
+        face_protection=False,
+        face_regions=None,
+    )
+
+    engine = adapter.create_job_engine(settings)
+    assert isinstance(engine, HATAssistEngine)
+    assert calls == ["v2", "hat"]
+    assert engine.v2.name == "v2"
+    assert engine.hat is None
+    assert engine.hat_assist_status == "fallback_v2_only"
+    assert engine.hat_failure_type == "RuntimeError"
+    # The 8x follow-up still unwraps to the V2 engine, not a repeated assist.
+    assert engine.next_pass_engine() is engine.v2

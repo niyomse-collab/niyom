@@ -7,6 +7,9 @@ No pretrained weights are bundled or downloaded automatically.
 """
 from __future__ import annotations
 
+import logging
+import os
+import tempfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -14,6 +17,36 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 from PIL import Image
+
+_LOG = logging.getLogger(__name__)
+
+
+def _save_v2_fallback(base_path, destination):
+    """Atomically publish the already-computed V2 raster when HAT is unavailable."""
+    base_path = Path(base_path)
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    image_format = Image.registered_extensions().get(destination.suffix.lower())
+    if image_format is None:
+        raise ValueError("HAT fallback requires a supported image output extension")
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".v211_hat_v2_fallback_",
+        suffix=destination.suffix,
+        dir=destination.parent,
+    )
+    os.close(descriptor)
+    try:
+        with Image.open(base_path) as image:
+            options = {
+                key: image.info[key]
+                for key in ("icc_profile", "dpi")
+                if key in image.info
+            }
+            image.save(temporary, format=image_format, **options)
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 def blend_v2_with_hat(v2_pixels, hat_pixels, strength=0.85, protected_regions=()):
@@ -107,16 +140,41 @@ def blend_v2_with_hat(v2_pixels, hat_pixels, strength=0.85, protected_regions=()
 class HATAssistEngine:
     """V2 engine plus HAT, preserving the existing .enhance/.enhance_tile API."""
 
-    def __init__(self, v2_engine, hat_engine, strength=0.85, protected_regions=()):
+    def __init__(
+        self, v2_engine, hat_engine, strength=0.85, protected_regions=(),
+        failure_type=None,
+    ):
         self.v2 = v2_engine
         self.hat = hat_engine
         self.strength = strength
         self.protected_regions = protected_regions
-        # HAT needs smaller inference tiles than V2's Real-ESRGAN 256 tile.
-        self.upsampler = SimpleNamespace(
-            tile_size=min(v2_engine.upsampler.tile_size or 256,
-                          hat_engine.upsampler.tile_size or 96),
-            tile_pad=max(v2_engine.upsampler.tile_pad, hat_engine.upsampler.tile_pad),
+        if hat_engine is None:
+            # Keep the V2 wrapper API, including next_pass_engine(), even when
+            # HAT failed to initialize. This matters for the approved 8x flow.
+            self.upsampler = SimpleNamespace(
+                tile_size=getattr(v2_engine.upsampler, "tile_size", None) or 256,
+                tile_pad=getattr(v2_engine.upsampler, "tile_pad", 32),
+            )
+            self.hat_assist_status = "fallback_v2_only"
+            self.hat_failure_type = failure_type or "HATUnavailable"
+        else:
+            # HAT needs smaller inference tiles than V2's Real-ESRGAN 256 tile.
+            self.upsampler = SimpleNamespace(
+                tile_size=min(v2_engine.upsampler.tile_size or 256,
+                              hat_engine.upsampler.tile_size or 96),
+                tile_pad=max(v2_engine.upsampler.tile_pad, hat_engine.upsampler.tile_pad),
+            )
+            self.hat_assist_status = "enabled"
+            self.hat_failure_type = None
+
+    def _disable_hat(self, exc, status):
+        """Drop a failed optional HAT model without failing the V2 job."""
+        self.hat_failure_type = type(exc).__name__
+        self.hat_assist_status = status
+        self.hat = None
+        _LOG.warning(
+            "Optional HAT Assist disabled; preserving V2 pixels (%s)",
+            self.hat_failure_type,
         )
 
     def next_pass_engine(self):
@@ -143,10 +201,20 @@ class HATAssistEngine:
             base = self.v2.enhance_tile(pixels, scale, cancel)
         if cancel and cancel():
             raise InterruptedError("Processing stopped by user")
-        assist = self.hat.enhance_tile(pixels, scale, cancel)
-        if cancel and cancel():
-            raise InterruptedError("Processing stopped by user")
-        return blend_v2_with_hat(base, assist, self.strength, protected_regions)
+        if self.hat is None:
+            return base
+        try:
+            assist = self.hat.enhance_tile(pixels, scale, cancel)
+            if cancel and cancel():
+                raise InterruptedError("Processing stopped by user")
+            return blend_v2_with_hat(base, assist, self.strength, protected_regions)
+        except InterruptedError:
+            raise
+        except Exception as exc:
+            # A failed optional tile must not abort the accepted V2 pass or
+            # prevent the automatic four-engine QA bridge from running later.
+            self._disable_hat(exc, "partial_v2_fallback")
+            return base
 
     def enhance_tile(self, pixels, scale=4, cancel_check=None):
         return self.enhance_graphic_tile(
@@ -159,26 +227,65 @@ class HATAssistEngine:
         with TemporaryDirectory(prefix="niyomsil_v211_hat_assist_") as directory:
             base_path = Path(directory) / "v2.png"
             hat_path = Path(directory) / "hat.png"
+
             def v2_progress(value):
                 if progress_callback:
                     progress_callback(round(max(0, min(100, value)) * 0.6))
+
             def hat_progress(value):
                 if progress_callback:
                     progress_callback(60 + round(max(0, min(100, value)) * 0.4))
+
             result = self.v2.enhance(
                 src, base_path, scale, v2_progress, cancel_check
             )
             if cancel_check and cancel_check():
                 raise InterruptedError("Processing stopped by user")
-            self.hat.enhance(src, hat_path, scale, hat_progress, cancel_check)
-            if cancel_check and cancel_check():
-                raise InterruptedError("Processing stopped by user")
-            with Image.open(base_path) as base_image, Image.open(hat_path) as hat_image:
-                base = np.asarray(base_image.convert("RGB"))
-                assist = np.asarray(hat_image.convert("RGB"))
-            output = blend_v2_with_hat(base, assist, self.strength, self.protected_regions)
             destination = Path(dst)
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            Image.fromarray(output, "RGB").save(destination)
-            return {**(result or {}), "model": "V2 RealESRGAN + HAT Assist",
-                    "hat_assist": True, "output_size": (output.shape[1], output.shape[0])}
+            if self.hat is None:
+                _save_v2_fallback(base_path, destination)
+                with Image.open(base_path) as base_image:
+                    output_size = base_image.size
+                return {
+                    **(result or {}),
+                    "model": "V2 RealESRGAN (HAT Assist skipped)",
+                    "hat_assist": False,
+                    "hat_assist_status": self.hat_assist_status,
+                    "hat_failure_type": self.hat_failure_type,
+                    "output_size": output_size,
+                }
+            try:
+                self.hat.enhance(src, hat_path, scale, hat_progress, cancel_check)
+                if cancel_check and cancel_check():
+                    raise InterruptedError("Processing stopped by user")
+                with Image.open(base_path) as base_image, Image.open(hat_path) as hat_image:
+                    base = np.asarray(base_image.convert("RGB"))
+                    assist = np.asarray(hat_image.convert("RGB"))
+                output = blend_v2_with_hat(
+                    base, assist, self.strength, self.protected_regions
+                )
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                Image.fromarray(output, "RGB").save(destination)
+                self.hat_assist_status = "enabled"
+                return {
+                    **(result or {}),
+                    "model": "V2 RealESRGAN + HAT Assist",
+                    "hat_assist": True,
+                    "hat_assist_status": self.hat_assist_status,
+                    "output_size": (output.shape[1], output.shape[0]),
+                }
+            except InterruptedError:
+                raise
+            except Exception as exc:
+                self._disable_hat(exc, "fallback_v2_only")
+                _save_v2_fallback(base_path, destination)
+                with Image.open(base_path) as base_image:
+                    output_size = base_image.size
+                return {
+                    **(result or {}),
+                    "model": "V2 RealESRGAN (HAT Assist skipped)",
+                    "hat_assist": False,
+                    "hat_assist_status": self.hat_assist_status,
+                    "hat_failure_type": self.hat_failure_type,
+                    "output_size": output_size,
+                }
